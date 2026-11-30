@@ -63,9 +63,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Responsive authenticated application shell, workspace switcher, project selector, accessible UI primitives (Button, Input, Modal, Badge, EmptyState, ErrorBoundary, Skeleton), organization settings page, real API data wiring, and keyboard navigation.
 - **Sprint 10 — Conversation and message persistence** `[COMPLETED]`
   - Conversation CRUD, multipart/text message persistence, thread history APIs, title auto-generation policy, idempotency deduplication, and Next.js chat interface with history sidebar and message composer.
-- **Sprint 11 — AI gateway, provider abstraction and model registry** `[NEXT SPRINT]`
-  - Provider adapters (OpenAI, Anthropic, Gemini), mockable test provider, model configuration, and token accounting.
-- **Sprint 12 — Streamed chat experience**
+- **Sprint 11 — AI gateway, provider abstraction and model registry** `[COMPLETED]`
+  - Provider-independent LLM and embedding interfaces, mock provider adapter (offline/deterministic), OpenAI adapter (direct HTTP without third-party vendor SDK), model registry with pricing/token normalization, exponential retry with jitter, cost & token usage logging, provider error mapping & sanitization, request character length limits, provider health checks, versioned prompt template registry with 4 built-in engineering templates. Integrated into conversation message dispatch.
+- **Sprint 12 — Streamed chat experience** `[NEXT SPRINT]`
   - SSE streaming endpoint, frontend streaming client, cancellation handling, markdown rendering.
 - **Sprint 13 — Knowledge ingestion and document processing**
   - Document upload, text extraction, content hashing, sliding-window chunking, and storage.

@@ -8,6 +8,9 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kontexa.ai.exceptions import AIProviderError
+from kontexa.ai.gateway import AIGateway
+from kontexa.ai.interfaces import LLMMessage, LLMRequest
 from kontexa.core.exceptions import ResourceNotFoundError
 from kontexa.database.models.conversations import Conversation
 from kontexa.database.models.messages import Message
@@ -34,9 +37,15 @@ def generate_title_from_content(content: str) -> str:
 class ConversationService:
     """Service encapsulating conversation and message persistence with workspace scoping."""
 
-    def __init__(self, db: AsyncSession, ws_service: WorkspaceService) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        ws_service: WorkspaceService,
+        ai_gateway: AIGateway | None = None,
+    ) -> None:
         self.db = db
         self.ws_service = ws_service
+        self.ai_gateway = ai_gateway or AIGateway()
 
     async def list_conversations(
         self,
@@ -272,20 +281,113 @@ class ConversationService:
 
         conversation.updated_at = datetime.now(UTC)
 
-        # Deterministic assistant response for Sprint 10 (labelled development adapter)
-        assistant_content = (
-            f"**[Development AI Adapter]** Received query:\n\n"
-            f"> {payload.content}\n\n"
-            f"Conversation is active under workspace `{workspace_id}`. "
-            f"Full LLM provider streaming gateway will be connected in Sprint 11–12."
+        # Resolve workspace and optional project metadata for prompt rendering
+        workspace_name = "Workspace"
+        project_name: str | None = None
+        try:
+            workspace = await self.ws_service.get_workspace(
+                workspace_id=workspace_id, user_id=user_id
+            )
+            workspace_name = workspace.name
+            if conversation.project_id:
+                project = await self.ws_service.get_project(
+                    workspace_id=workspace_id,
+                    project_id=conversation.project_id,
+                    user_id=user_id,
+                )
+                project_name = project.name
+        except Exception:
+            pass
+
+        # Render system prompt via versioned prompt template
+        try:
+            system_prompt = self.ai_gateway.render_prompt(
+                "system_chat",
+                version="v1",
+                workspace_name=workspace_name,
+                project_name=project_name or "General Workspace",
+            )
+        except Exception:
+            system_prompt = (
+                f"You are Kontexa, an intelligent AI software engineering assistant operating "
+                f"inside workspace '{workspace_name}'."
+            )
+
+        # Assemble conversational turn history for context window
+        history_query = (
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.id != user_msg.id,
+            )
+            .order_by(Message.created_at.desc())
+            .limit(10)
         )
+        history_res = await self.db.execute(history_query)
+        prior_messages = list(reversed(history_res.scalars().all()))
+
+        llm_messages: list[LLMMessage] = []
+        for m in prior_messages:
+            role_val = m.role.value if hasattr(m.role, "value") else str(m.role)
+            llm_messages.append(LLMMessage(role=role_val, content=m.content))
+
+        # Append current user prompt
+        llm_messages.append(LLMMessage(role="user", content=payload.content))
+
+        llm_request = LLMRequest(
+            messages=llm_messages,
+            system_prompt=system_prompt,
+        )
+
+        # Dispatch generation through AI Gateway with usage recording and error safety
+        try:
+            ai_response = await self.ai_gateway.generate_chat(
+                request=llm_request,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                db=self.db,
+            )
+            assistant_content = ai_response.content
+            assistant_metadata: dict[str, Any] = {
+                "model": ai_response.model,
+                "provider": ai_response.provider,
+                "prompt_tokens": ai_response.usage.prompt_tokens,
+                "completion_tokens": ai_response.usage.completion_tokens,
+                "total_tokens": ai_response.usage.total_tokens,
+                "cost_usd": ai_response.usage.cost_usd,
+                "latency_ms": ai_response.latency_ms,
+            }
+        except AIProviderError as exc:
+            logger.warning(
+                "AI provider error in conversation %s: %s", conversation_id, exc.internal_message
+            )
+            assistant_content = (
+                f"**[AI Service Notice]** Unable to generate a response at this time. "
+                f"{exc.safe_message}"
+            )
+            assistant_metadata = {
+                "error": True,
+                "error_code": exc.code,
+                "provider": exc.provider,
+            }
+        except Exception as exc:
+            logger.error(
+                "Unexpected failure during AI response generation in conversation %s: %s",
+                conversation_id,
+                exc,
+            )
+            assistant_content = (
+                "**[AI Service Notice]** An unexpected system error occurred while generating "
+                "a response. Please retry shortly."
+            )
+            assistant_metadata = {"error": True, "error_code": "SYSTEM_ERROR"}
 
         assistant_msg = Message(
             conversation_id=conversation_id,
             user_id=None,
             role=MessageRole.ASSISTANT,
             content=assistant_content,
-            metadata_={"adapter": "deterministic_sprint10", "is_mock": True},
+            metadata_=assistant_metadata,
         )
         self.db.add(assistant_msg)
 

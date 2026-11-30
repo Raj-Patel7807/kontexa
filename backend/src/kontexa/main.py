@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from kontexa.ai.gateway import AIGateway
+from kontexa.api.ai import router as ai_router
 from kontexa.api.auth import router as auth_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
@@ -36,6 +38,10 @@ OPENAPI_TAGS = [
     {
         "name": "Conversations & Chat",
         "description": "Persistent conversation threads, message history, and AI responses.",
+    },
+    {
+        "name": "AI Gateway",
+        "description": "Foundational model introspection, health probes, and LLM completions.",
     },
     {
         "name": "System",
@@ -103,6 +109,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     # Attach settings to application state for runtime inspection
     app.state.settings = app_settings
+    app.state.ai_gateway = AIGateway(settings=app_settings)
 
     # Register Request ID and transaction logging middleware
     app.add_middleware(RequestIdMiddleware)
@@ -129,6 +136,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(workspaces_router)
     app.include_router(conversations_router, prefix=app_settings.api_v1_prefix)
     app.include_router(conversations_router)
+    app.include_router(ai_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(ai_router)
 
     return app
 

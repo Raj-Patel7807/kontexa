@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Path, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kontexa.ai.gateway import AIGateway
 from kontexa.core.config import Settings
 from kontexa.core.exceptions import AuthenticationError, PermissionDeniedError
 from kontexa.core.security import verify_csrf_token
@@ -24,6 +25,18 @@ def get_settings(request: Request) -> Settings:
     from kontexa.core.config import settings as default_settings
 
     return getattr(request.app.state, "settings", default_settings)
+
+
+def get_ai_gateway(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AIGateway:
+    """Dependency provider for the singleton AI Gateway orchestrator."""
+    gateway: AIGateway | None = getattr(request.app.state, "ai_gateway", None)
+    if gateway is None:
+        gateway = AIGateway(settings=settings)
+        request.app.state.ai_gateway = gateway
+    return gateway
 
 
 def get_auth_service(
@@ -44,9 +57,10 @@ def get_workspace_service(
 def get_conversation_service(
     db: Annotated[AsyncSession, Depends(get_db)],
     ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
 ) -> ConversationService:
     """Dependency provider for conversation and message persistence operations."""
-    return ConversationService(db=db, ws_service=ws_service)
+    return ConversationService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
 
 
 async def get_current_user_and_session(

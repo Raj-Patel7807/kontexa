@@ -73,6 +73,48 @@ class Settings(BaseSettings):
         description="Allowed CORS origin domains",
     )
 
+    # AI Provider & Gateway configuration
+    ai_default_provider: Literal["mock", "openai"] = Field(
+        default="mock",
+        description="Default AI provider adapter ('mock' for testing/dev, 'openai' for production)",
+    )
+    ai_default_chat_model: str = Field(
+        default="gpt-4o-mini",
+        description="Default chat completion model identifier",
+    )
+    ai_default_embedding_model: str = Field(
+        default="text-embedding-3-small",
+        description="Default vector embedding model identifier",
+    )
+    ai_request_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        description="Maximum timeout in seconds for outbound AI provider API requests",
+    )
+    ai_max_retries: int = Field(
+        default=3,
+        ge=0,
+        description="Maximum number of retry attempts for transient AI provider errors",
+    )
+    ai_retry_backoff_factor: float = Field(
+        default=1.5,
+        ge=1.0,
+        description="Exponential backoff factor for retrying AI provider calls",
+    )
+    ai_max_prompt_chars: int = Field(
+        default=32000,
+        gt=0,
+        description="Maximum allowed character length for incoming chat prompts",
+    )
+    openai_api_key: str | None = Field(
+        default=None,
+        description="OpenAI API key (stored strictly server-side, never exposed to clients)",
+    )
+    openai_api_base: str = Field(
+        default="https://api.openai.com/v1",
+        description="Base URL for OpenAI API or compatible endpoint",
+    )
+
     # Session & Authentication security settings
     session_cookie_name: str = Field(
         default="kontexa_session",
@@ -122,6 +164,11 @@ class Settings(BaseSettings):
 
             if not self.session_cookie_secure:
                 self.session_cookie_secure = True
+
+            if self.ai_default_provider == "openai" and not self.openai_api_key:
+                raise ValueError(
+                    "OPENAI_API_KEY must be configured in production when using OpenAI provider."
+                )
 
         return self
 

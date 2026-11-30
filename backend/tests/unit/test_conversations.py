@@ -105,6 +105,9 @@ class InMemorySession:
                 return self._data
 
         # 1. Workspace member role query
+        if "FROM workspace_members" in stmt_str and "count" in stmt_str.lower():
+            return Result([1])
+
         if (
             "FROM workspace_members" in stmt_str
             and "workspace_members.role" in stmt_str
@@ -271,7 +274,9 @@ async def test_send_message_and_auto_titling(chat_env: dict) -> None:
     assert user_msg.role == MessageRole.USER
     assert user_msg.content == "How do we optimize the database queries?"
     assert assistant_msg.role == MessageRole.ASSISTANT
-    assert "[Development AI Adapter]" in assistant_msg.content
+    assert len(assistant_msg.content) > 0
+    assert assistant_msg.metadata_ is not None
+    assert "model" in assistant_msg.metadata_ or "adapter" in assistant_msg.metadata_
 
     # Title should have been derived from content
     assert conv.title == "How do we optimize the database queries?"
