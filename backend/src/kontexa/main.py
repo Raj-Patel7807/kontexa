@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from kontexa.ai.gateway import AIGateway
 from kontexa.api.ai import router as ai_router
 from kontexa.api.auth import router as auth_router
+from kontexa.api.connectors import router as connectors_router
+from kontexa.api.connectors import webhook_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
@@ -48,6 +50,10 @@ OPENAPI_TAGS = [
     {
         "name": "RAG & Retrieval",
         "description": "Hybrid vector/lexical retrieval, citations, and grounded answer synthesis.",
+    },
+    {
+        "name": "Connectors & Integrations",
+        "description": "External repository connectors, OAuth management, and webhooks.",
     },
     {
         "name": "AI Gateway",
@@ -150,6 +156,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(knowledge_router)
     app.include_router(rag_router, prefix=app_settings.api_v1_prefix)
     app.include_router(rag_router)
+    app.include_router(connectors_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(connectors_router)
+    app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)
     app.include_router(ai_router)
 

@@ -147,6 +147,26 @@ class Settings(BaseSettings):
         default="dev-csrf-secret-change-in-production-kontexa-secure",
         description="Secret key used for signing/verifying double-submit CSRF tokens",
     )
+    connector_encryption_key: str = Field(
+        default="kontexa-dev-connector-encryption-key-32b!",
+        description="AES-256 master key for encrypting integration OAuth tokens at rest",
+    )
+    github_client_id: str | None = Field(
+        default=None,
+        description="GitHub OAuth App or GitHub App client ID",
+    )
+    github_client_secret: str | None = Field(
+        default=None,
+        description="GitHub OAuth App or GitHub App client secret (stored server-side only)",
+    )
+    github_webhook_secret: str | None = Field(
+        default="dev-github-webhook-secret-kontexa",
+        description="HMAC SHA-256 secret for validating inbound GitHub webhook payloads",
+    )
+    github_redirect_uri: str = Field(
+        default="http://localhost:3000/connectors/github/callback",
+        description="Authorized OAuth redirect URI for GitHub connector",
+    )
 
     @model_validator(mode="after")
     def validate_production_invariants(self) -> "Settings":

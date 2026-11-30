@@ -71,9 +71,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Source-agnostic document upload, validation, 25MB ceiling, malware-scan integration point, text extraction (Markdown/TXT/code/PDF), normalization, sliding-window chunking with token overlap, SHA-256 deduplication, versioning, sync job status observability, and Next.js document library.
 - **Sprint 14 — Hybrid retrieval, embeddings and citations** `[COMPLETED]`
   - Embedding persistence, pgvector similarity search, PostgreSQL lexical search, Reciprocal Rank Fusion (RRF), RAGService, source provenance citations, retrieval diagnostics, prompt injection containment, anti-hallucination refusal, and Next.js RAG search interface.
-- **Sprint 15 — GitHub connector foundation and repository synchronization** `[NEXT SPRINT]`
-  - GitHub App integration, OAuth flow, repository selection, file tree synchronization, and background sync jobs.
-- **Sprint 16 — Codebase parsing, symbol extraction and dependency graph**
+- **Sprint 15 — GitHub connector foundation and repository synchronization** `[COMPLETED]`
+  - Provider registry, capability declarations, OAuth web flow, AES-256-GCM token encryption at rest, GitHub App/OAuth adapter, remote repository discovery, project linking, disconnect/revocation, HMAC-SHA256 webhook verification, audit logging, and Next.js connector management UI.
+- **Sprint 16 — Codebase parsing, symbol extraction and dependency graph** `[NEXT SPRINT]`
   - Language-aware parsing, symbol table extraction, import analysis, AST indexing.
 - **Sprint 17 — Codebase semantic search and repository Q&A**
   - Code chunking, embedding generation, code retrieval, repository Q&A with file and line range citations.
