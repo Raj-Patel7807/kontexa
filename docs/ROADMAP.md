@@ -83,9 +83,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Implemented 5 user-facing developer intelligence workflows: Explain Code, Explain Architecture, Investigate Bug, Suggest Tests, and Review Diff.
   - Enforced explicit inputs, repository evidence retrieval, line citations, strict separation of verified evidence from hypotheses, honest static AST/heuristic scanning, and visible uncertainty metrics.
   - Interactive Next.js Workflows dashboard connected to real backend endpoints.
-- **Sprint 19 — Tool registry, policies and human approval** `[NEXT SPRINT]`
-  - Tool definitions, parameter schemas, read-only vs write classification, approval token hashing.
-- **Sprint 20 — Sandboxed workspace and test execution engine**
+- **Sprint 19 — Tool registry, policies and human approval** `[COMPLETED]`
+  - Built typed tool registry with JSON schemas, risk tiers, and read/write execution policies.
+  - Implemented human-in-the-loop approval workflow with deterministic SHA-256 immutable plan hash binding, argument tampering rejection, expiration enforcement, and full AuditLog recording.
+  - Interactive Next.js Tool Registry and Action Approvals interface.
+- **Sprint 20 — Sandboxed workspace and test execution engine** `[NEXT SPRINT]`
   - Isolated file editing workspace, path traversal guards, test execution in sandbox, timeout and resource limits.
 - **Sprint 21 — Draft pull request lifecycle and human verification**
   - Diff generation, human review UI, draft PR creation via GitHub API upon explicit approval. No auto-merge.

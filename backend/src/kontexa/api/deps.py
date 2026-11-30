@@ -22,6 +22,7 @@ from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.rag import RAGService
 from kontexa.services.sync import RepositorySyncService
+from kontexa.services.tools import ToolExecutionService
 from kontexa.services.workflows import DeveloperWorkflowService
 from kontexa.services.workspaces import WorkspaceService
 
@@ -131,6 +132,14 @@ def get_developer_workflow_service(
         code_service=code_service,
         ai_gateway=ai_gateway,
     )
+
+
+def get_tool_execution_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+) -> ToolExecutionService:
+    """Dependency provider for tool execution and approval policies."""
+    return ToolExecutionService(db=db, ws_service=ws_service)
 
 
 async def get_current_user_and_session(
