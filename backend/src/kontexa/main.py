@@ -18,6 +18,7 @@ from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
 from kontexa.api.rag import router as rag_router
 from kontexa.api.repositories import router as repositories_router
+from kontexa.api.workflows import router as workflows_router
 from kontexa.api.workspaces import router as workspaces_router
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
@@ -65,6 +66,13 @@ OPENAPI_TAGS = [
         "name": "Code Intelligence & Search",
         "description": (
             "Language-aware symbol extraction, codebase retrieval, and commit-grounded Q&A."
+        ),
+    },
+    {
+        "name": "Developer Workflows",
+        "description": (
+            "Structured developer workflows: code explanation, architecture overview, "
+            "bug investigation, test suggestions, and diff review with verified evidence."
         ),
     },
     {
@@ -174,6 +182,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(repositories_router)
     app.include_router(code_router, prefix=app_settings.api_v1_prefix)
     app.include_router(code_router)
+    app.include_router(workflows_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(workflows_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

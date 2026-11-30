@@ -79,11 +79,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Language-aware Python AST parsing and regex fallback for multi-language symbol extraction, imports, and code-aware chunking with line number boundaries.
   - Hybrid vector/lexical retrieval filtered for repository source documents with symbol name filtering.
   - Commit-grounded codebase Q&A with exact line range citations (`[file.py:lines]`), anti-hallucination refusal, and dedicated Next.js Code Intelligence interface.
-- **Sprint 18 — Developer intelligence workflows** `[NEXT SPRINT]`
-  - "Explain code", "Investigate bug", "Suggest tests", and "Review pull request" structured workflows.
-
-### Phase 5: Safe Agent Execution & Sandboxed Tasks (Sprints 19–21)
-- **Sprint 19 — Tool registry, execution policies and approval workflow**
+- **Sprint 18 — Developer intelligence workflows** `[COMPLETED]`
+  - Implemented 5 user-facing developer intelligence workflows: Explain Code, Explain Architecture, Investigate Bug, Suggest Tests, and Review Diff.
+  - Enforced explicit inputs, repository evidence retrieval, line citations, strict separation of verified evidence from hypotheses, honest static AST/heuristic scanning, and visible uncertainty metrics.
+  - Interactive Next.js Workflows dashboard connected to real backend endpoints.
+- **Sprint 19 — Tool registry, policies and human approval** `[NEXT SPRINT]`
   - Tool definitions, parameter schemas, read-only vs write classification, approval token hashing.
 - **Sprint 20 — Sandboxed workspace and test execution engine**
   - Isolated file editing workspace, path traversal guards, test execution in sandbox, timeout and resource limits.

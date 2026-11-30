@@ -22,6 +22,7 @@ from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.rag import RAGService
 from kontexa.services.sync import RepositorySyncService
+from kontexa.services.workflows import DeveloperWorkflowService
 from kontexa.services.workspaces import WorkspaceService
 
 
@@ -115,6 +116,21 @@ def get_code_search_service(
 ) -> CodeSearchService:
     """Dependency provider for code intelligence and codebase search operations."""
     return CodeSearchService(db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings)
+
+
+def get_developer_workflow_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    code_service: Annotated[CodeSearchService, Depends(get_code_search_service)],
+    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
+) -> DeveloperWorkflowService:
+    """Dependency provider for developer intelligence workflows."""
+    return DeveloperWorkflowService(
+        db=db,
+        ws_service=ws_service,
+        code_service=code_service,
+        ai_gateway=ai_gateway,
+    )
 
 
 async def get_current_user_and_session(
