@@ -15,6 +15,7 @@ from kontexa.connectors.base import (
     OAuthAuthorizationUrl,
     OAuthTokenBundle,
 )
+from kontexa.connectors.models import CommitMetadata, FetchedBlobContent, RepoTreeEntry
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
 
@@ -162,6 +163,140 @@ class GitHubConnector(BaseConnector):
                     )
                 )
             return results
+
+    async def get_latest_commit(
+        self, access_token: str, owner: str, repo: str, branch: str = "main"
+    ) -> CommitMetadata:
+        """Fetch latest commit SHA and details on branch."""
+        if access_token.startswith("gho_mock_"):
+            return CommitMetadata(
+                sha="a1b2c3d4e5f67890123456789abcdef012345678",
+                message="feat: initial repository release",
+                author="Kontexa Engineer",
+                committed_at="2026-12-01T00:00:00Z",
+            )
+
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/vnd.github.v3+json",
+        }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            res = await client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/commits/{branch}",
+                headers=headers,
+            )
+            res.raise_for_status()
+            data = res.json()
+            return CommitMetadata(
+                sha=data["sha"],
+                message=data["commit"]["message"],
+                author=data["commit"]["author"]["name"],
+                committed_at=data["commit"]["author"]["date"],
+            )
+
+    async def get_repository_tree(
+        self, access_token: str, owner: str, repo: str, tree_sha: str
+    ) -> list[RepoTreeEntry]:
+        """Fetch recursive Git file tree."""
+        if access_token.startswith("gho_mock_"):
+            return [
+                RepoTreeEntry(
+                    path="README.md",
+                    mode="100644",
+                    type="blob",
+                    sha="blob_readme_sha_1",
+                    size=120,
+                ),
+                RepoTreeEntry(
+                    path="src/main.py",
+                    mode="100644",
+                    type="blob",
+                    sha="blob_main_sha_2",
+                    size=340,
+                ),
+                RepoTreeEntry(
+                    path="package-lock.json",
+                    mode="100644",
+                    type="blob",
+                    sha="blob_lock_sha_3",
+                    size=2048,
+                ),
+            ]
+
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/vnd.github.v3+json",
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            res = await client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/git/trees/{tree_sha}?recursive=1",
+                headers=headers,
+            )
+            res.raise_for_status()
+            tree_data = res.json().get("tree", [])
+            entries = []
+            for item in tree_data:
+                entries.append(
+                    RepoTreeEntry(
+                        path=item["path"],
+                        mode=item.get("mode", ""),
+                        type=item.get("type", "blob"),
+                        sha=item["sha"],
+                        size=item.get("size"),
+                        url=item.get("url"),
+                    )
+                )
+            return entries
+
+    async def get_blob_content(
+        self, access_token: str, owner: str, repo: str, file_sha: str, path: str
+    ) -> FetchedBlobContent:
+        """Fetch raw blob content from Git data API."""
+        if access_token.startswith("gho_mock_"):
+            if "readme" in path.lower():
+                content = "# Mock Repository\n\nWelcome to Kontexa code context."
+            else:
+                content = "def run_system():\n    print('Kontexa System Online')\n"
+            return FetchedBlobContent(
+                path=path,
+                blob_sha=file_sha,
+                commit_sha="a1b2c3d4",
+                content=content,
+                size_bytes=len(content.encode("utf-8")),
+            )
+
+        import base64
+
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/vnd.github.v3+json",
+        }
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            res = await client.get(
+                f"https://api.github.com/repos/{owner}/{repo}/git/blobs/{file_sha}",
+                headers=headers,
+            )
+            res.raise_for_status()
+            data = res.json()
+            raw_encoded = data.get("content", "")
+            encoding = data.get("encoding", "base64")
+
+            if encoding == "base64":
+                raw_bytes = base64.b64decode(raw_encoded)
+                try:
+                    text_content = raw_bytes.decode("utf-8")
+                except UnicodeDecodeError:
+                    text_content = raw_bytes.decode("latin-1", errors="replace")
+            else:
+                text_content = raw_encoded
+
+            return FetchedBlobContent(
+                path=path,
+                blob_sha=file_sha,
+                commit_sha="",
+                content=text_content,
+                size_bytes=len(text_content.encode("utf-8")),
+            )
 
     async def revoke_token(self, access_token: str) -> bool:
         """Revoke active token or discard cached session state."""

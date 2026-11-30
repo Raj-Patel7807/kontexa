@@ -5,6 +5,8 @@ import enum
 import logging
 from dataclasses import dataclass, field
 
+from kontexa.connectors.models import CommitMetadata, FetchedBlobContent, RepoTreeEntry
+
 logger = logging.getLogger(__name__)
 
 
@@ -93,6 +95,24 @@ class BaseConnector(abc.ABC):
     @abc.abstractmethod
     async def revoke_token(self, access_token: str) -> bool:
         """Revoke active token at provider."""
+
+    @abc.abstractmethod
+    async def get_latest_commit(
+        self, access_token: str, owner: str, repo: str, branch: str = "main"
+    ) -> CommitMetadata:
+        """Fetch latest commit metadata on target branch."""
+
+    @abc.abstractmethod
+    async def get_repository_tree(
+        self, access_token: str, owner: str, repo: str, tree_sha: str
+    ) -> list[RepoTreeEntry]:
+        """Fetch recursive Git file tree for a given commit or tree SHA."""
+
+    @abc.abstractmethod
+    async def get_blob_content(
+        self, access_token: str, owner: str, repo: str, file_sha: str, path: str
+    ) -> FetchedBlobContent:
+        """Fetch raw blob content for a given file SHA."""
 
     @abc.abstractmethod
     def validate_webhook_signature(

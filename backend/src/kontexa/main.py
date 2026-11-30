@@ -16,6 +16,7 @@ from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
 from kontexa.api.rag import router as rag_router
+from kontexa.api.repositories import router as repositories_router
 from kontexa.api.workspaces import router as workspaces_router
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
@@ -158,6 +159,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(rag_router)
     app.include_router(connectors_router, prefix=app_settings.api_v1_prefix)
     app.include_router(connectors_router)
+    app.include_router(repositories_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(repositories_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

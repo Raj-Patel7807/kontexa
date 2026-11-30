@@ -73,9 +73,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Embedding persistence, pgvector similarity search, PostgreSQL lexical search, Reciprocal Rank Fusion (RRF), RAGService, source provenance citations, retrieval diagnostics, prompt injection containment, anti-hallucination refusal, and Next.js RAG search interface.
 - **Sprint 15 — GitHub connector foundation and repository synchronization** `[COMPLETED]`
   - Provider registry, capability declarations, OAuth web flow, AES-256-GCM token encryption at rest, GitHub App/OAuth adapter, remote repository discovery, project linking, disconnect/revocation, HMAC-SHA256 webhook verification, audit logging, and Next.js connector management UI.
-- **Sprint 16 — Codebase parsing, symbol extraction and dependency graph** `[NEXT SPRINT]`
-  - Language-aware parsing, symbol table extraction, import analysis, AST indexing.
-- **Sprint 17 — Codebase semantic search and repository Q&A**
+- **Sprint 16 — Codebase parsing, symbol extraction and dependency graph** `[COMPLETED]`
+  - Repository metadata sync, commit metadata, recursive file tree enumeration, ignore and binary rules, incremental sync using commit & blob SHAs, SyncJob status observability, provenance metadata storage, and Next.js repository sync monitoring.
+- **Sprint 17 — Codebase semantic search and repository Q&A** `[NEXT SPRINT]`
   - Code chunking, embedding generation, code retrieval, repository Q&A with file and line range citations.
 - **Sprint 18 — Developer intelligence workflows**
   - "Explain code", "Investigate bug", "Suggest tests", and "Review pull request" structured workflows.

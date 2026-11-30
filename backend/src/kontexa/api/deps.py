@@ -20,6 +20,7 @@ from kontexa.services.connectors import ConnectorService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.rag import RAGService
+from kontexa.services.sync import RepositorySyncService
 from kontexa.services.workspaces import WorkspaceService
 
 
@@ -91,6 +92,18 @@ def get_connector_service(
 ) -> ConnectorService:
     """Dependency provider for external service connector operations."""
     return ConnectorService(db=db, ws_service=ws_service, settings=settings)
+
+
+def get_repository_sync_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RepositorySyncService:
+    """Dependency provider for repository synchronization and indexing operations."""
+    return RepositorySyncService(
+        db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings
+    )
 
 
 async def get_current_user_and_session(

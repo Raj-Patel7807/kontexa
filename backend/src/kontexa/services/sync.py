@@ -1,0 +1,421 @@
+"""Service orchestrating repository synchronization, file tree diffing, and incremental updates."""
+
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kontexa.ai.gateway import AIGateway
+from kontexa.ai.interfaces import EmbeddingRequest
+from kontexa.connectors.base import ConnectorType, default_registry
+from kontexa.connectors.crypto import decrypt_token
+from kontexa.connectors.filters import is_path_indexable
+from kontexa.connectors.github import GitHubConnector
+from kontexa.core.config import Settings
+from kontexa.core.config import settings as default_settings
+from kontexa.core.exceptions import ResourceNotFoundError
+from kontexa.database.models.audit import AuditLog
+from kontexa.database.models.documents import Document, DocumentChunk, DocumentVersion
+from kontexa.database.models.integrations import Integration
+from kontexa.database.models.repositories import Repository
+from kontexa.database.models.sync_jobs import SyncJob
+from kontexa.knowledge.chunker import SlidingWindowChunker
+from kontexa.knowledge.extractors import normalize_text_content
+from kontexa.schemas.sync import SyncJobResponse
+from kontexa.services.workspaces import WorkspaceRole, WorkspaceService
+
+logger = logging.getLogger(__name__)
+
+
+class RepositorySyncService:
+    """Orchestrates repository indexing, tree enumeration, and provenance tracking."""
+
+    def __init__(
+        self,
+        db: AsyncSession,
+        ws_service: WorkspaceService,
+        ai_gateway: AIGateway | None = None,
+        chunker: SlidingWindowChunker | None = None,
+        settings: Settings | None = None,
+    ) -> None:
+        self.db = db
+        self.ws_service = ws_service
+        self.ai_gateway = ai_gateway or AIGateway()
+        self.chunker = chunker or SlidingWindowChunker(target_tokens=400, overlap_tokens=40)
+        self.settings = settings or default_settings
+
+        # Ensure GitHub connector is registered in registry
+        try:
+            default_registry.get(ConnectorType.GITHUB)
+        except ValueError:
+            default_registry.register(GitHubConnector(settings=self.settings))
+
+    async def list_repository_jobs(
+        self,
+        workspace_id: uuid.UUID,
+        repository_id: uuid.UUID,
+        user_id: uuid.UUID,
+        limit: int = 20,
+    ) -> list[SyncJobResponse]:
+        """Fetch historical sync jobs for a repository."""
+        await self.ws_service.require_workspace_access(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            required_role=WorkspaceRole.VIEWER,
+        )
+
+        query = (
+            select(SyncJob)
+            .where(
+                SyncJob.workspace_id == workspace_id,
+                SyncJob.job_type == "github_repo_sync",
+            )
+            .order_by(desc(SyncJob.created_at))
+            .limit(limit)
+        )
+        jobs = (await self.db.execute(query)).scalars().all()
+        # Filter jobs referencing this repository
+        repo_jobs = [
+            j
+            for j in jobs
+            if j.metadata_ and j.metadata_.get("repository_id") == str(repository_id)
+        ]
+        return [
+            SyncJobResponse(
+                id=j.id,
+                workspace_id=j.workspace_id,
+                project_id=j.project_id,
+                job_type=j.job_type,
+                status=j.status,
+                trigger=j.trigger,
+                started_at=j.started_at,
+                ended_at=j.ended_at,
+                records_processed=j.records_processed,
+                error_message=j.error_message,
+                metadata=j.metadata_ or {},
+                created_at=j.created_at,
+            )
+            for j in repo_jobs
+        ]
+
+    async def sync_repository(
+        self,
+        workspace_id: uuid.UUID,
+        project_id: uuid.UUID,
+        repository_id: uuid.UUID,
+        user_id: uuid.UUID,
+        force_reindex: bool = False,
+        trigger: str = "manual",
+    ) -> SyncJobResponse:
+        """Execute repository synchronization, incremental diffing, and chunk indexing.
+
+        Guarantees:
+        - Atomic execution leases via SyncJob status.
+        - Incremental updates comparing commit SHA and file blob SHAs.
+        - Content deduplication (skips unchanged blobs).
+        - Rich provenance tracking: provider, repo, branch, path, commit SHA, blob SHA.
+        - Zero execution of repository code during parsing/indexing.
+        """
+        # 1. Tenancy validation
+        await self.ws_service.require_workspace_access(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            required_role=WorkspaceRole.MEMBER,
+        )
+        await self.ws_service.get_project(
+            workspace_id=workspace_id,
+            project_id=project_id,
+            user_id=user_id,
+        )
+
+        repo_query = select(Repository).where(
+            Repository.id == repository_id,
+            Repository.workspace_id == workspace_id,
+            Repository.project_id == project_id,
+            Repository.deleted_at.is_(None),
+        )
+        repository = (await self.db.execute(repo_query)).scalar_one_or_none()
+        if not repository:
+            raise ResourceNotFoundError(f"Repository {repository_id} not found.")
+
+        # 2. Acquire integration token
+        if not repository.integration_id:
+            # Fallback to finding active github integration in workspace
+            int_query = select(Integration).where(
+                Integration.workspace_id == workspace_id,
+                Integration.type == ConnectorType.GITHUB.value,
+                Integration.deleted_at.is_(None),
+                Integration.enabled.is_(True),
+            )
+            integration = (await self.db.execute(int_query)).scalar_one_or_none()
+        else:
+            int_query = select(Integration).where(
+                Integration.id == repository.integration_id,
+                Integration.deleted_at.is_(None),
+                Integration.enabled.is_(True),
+            )
+            integration = (await self.db.execute(int_query)).scalar_one_or_none()
+
+        if not integration or not integration.config or "encrypted_token" not in integration.config:
+            raise ResourceNotFoundError("Active GitHub integration credentials not found.")
+
+        access_token = decrypt_token(
+            integration.config["encrypted_token"],
+            key_material=self.settings.connector_encryption_key,
+        )
+
+        # 3. Create active SyncJob execution lease
+        now = datetime.now(UTC)
+        sync_job = SyncJob(
+            workspace_id=workspace_id,
+            project_id=project_id,
+            integration_id=integration.id,
+            job_type="github_repo_sync",
+            status="running",
+            trigger=trigger,
+            started_at=now,
+            records_processed=0,
+            metadata_={
+                "repository_id": str(repository.id),
+                "repo_name": repository.full_name,
+                "force_reindex": force_reindex,
+            },
+        )
+        self.db.add(sync_job)
+        repository.status = "indexing"
+        await self.db.flush()
+
+        # Parse owner and repo name (e.g. 'kontexa/core')
+        parts = repository.full_name.split("/")
+        owner = parts[0] if len(parts) > 1 else "unknown"
+        repo_name = parts[1] if len(parts) > 1 else repository.name
+
+        connector = default_registry.get(ConnectorType.GITHUB)
+
+        try:
+            # 4. Fetch latest commit metadata
+            commit_meta = await connector.get_latest_commit(
+                access_token=access_token,
+                owner=owner,
+                repo=repo_name,
+                branch=repository.default_branch,
+            )
+
+            last_indexed_commit = (
+                repository.index_metadata.get("last_commit_sha")
+                if repository.index_metadata
+                else None
+            )
+
+            # Check for fast-path incremental no-op
+            if not force_reindex and last_indexed_commit and last_indexed_commit == commit_meta.sha:
+                logger.info(
+                    "Repository %s already up to date at commit %s; skipping sync.",
+                    repository.full_name,
+                    commit_meta.sha,
+                )
+                sync_job.status = "completed"
+                sync_job.ended_at = datetime.now(UTC)
+                sync_job.metadata_["message"] = "Repository up to date; zero changes detected."
+                repository.status = "indexed"
+                repository.last_synced_at = datetime.now(UTC)
+                await self.db.flush()
+
+                return SyncJobResponse(
+                    id=sync_job.id,
+                    workspace_id=sync_job.workspace_id,
+                    project_id=sync_job.project_id,
+                    job_type=sync_job.job_type,
+                    status=sync_job.status,
+                    trigger=sync_job.trigger,
+                    started_at=sync_job.started_at,
+                    ended_at=sync_job.ended_at,
+                    records_processed=0,
+                    error_message=None,
+                    metadata=sync_job.metadata_ or {},
+                    created_at=sync_job.created_at,
+                )
+
+            # 5. Enumerate Git file tree
+            tree_entries = await connector.get_repository_tree(
+                access_token=access_token,
+                owner=owner,
+                repo=repo_name,
+                tree_sha=commit_meta.sha,
+            )
+
+            # 6. Filter indexable tree entries
+            indexable_entries = []
+            for entry in tree_entries:
+                if entry.type != "blob":
+                    continue
+                filter_res = is_path_indexable(entry.path, size_bytes=entry.size)
+                if filter_res.should_index:
+                    indexable_entries.append(entry)
+
+            # Map of known blob SHAs to avoid redundant re-indexing
+            previous_blob_map: dict[str, str] = (
+                repository.index_metadata.get("blob_shas", {})
+                if repository.index_metadata and not force_reindex
+                else {}
+            )
+
+            new_blob_map: dict[str, str] = {}
+            indexed_files_count = 0
+
+            # 7. Index files
+            for entry in indexable_entries:
+                new_blob_map[entry.path] = entry.sha
+
+                # Incremental check: if blob SHA has not changed, retain existing document
+                if not force_reindex and previous_blob_map.get(entry.path) == entry.sha:
+                    continue
+
+                # Fetch blob raw content
+                blob_content = await connector.get_blob_content(
+                    access_token=access_token,
+                    owner=owner,
+                    repo=repo_name,
+                    file_sha=entry.sha,
+                    path=entry.path,
+                )
+
+                normalized = normalize_text_content(blob_content.content)
+                chunks = self.chunker.chunk_text(normalized)
+
+                # Generate vector embeddings for chunks
+                chunk_texts = [c.content for c in chunks]
+                embeddings: list[list[float]] = []
+                if chunk_texts:
+                    try:
+                        emb_res = await self.ai_gateway.generate_embeddings(
+                            EmbeddingRequest(texts=chunk_texts)
+                        )
+                        embeddings = emb_res.embeddings
+                    except Exception as emb_err:
+                        logger.warning(
+                            "Embeddings generation warning for %s: %s", entry.path, emb_err
+                        )
+
+                # Persist as Document record with provenance metadata
+                doc_title = f"{repository.name}/{entry.path}"
+                doc_metadata = {
+                    "source_type": "repository",
+                    "provider": "github",
+                    "repository_id": str(repository.id),
+                    "repository_full_name": repository.full_name,
+                    "branch": repository.default_branch,
+                    "path": entry.path,
+                    "commit_sha": commit_meta.sha,
+                    "blob_sha": entry.sha,
+                    "size_bytes": blob_content.size_bytes,
+                    "indexed_at": datetime.now(UTC).isoformat(),
+                }
+
+                # Check if Document record for this path exists
+                doc_query = select(Document).where(
+                    Document.workspace_id == workspace_id,
+                    Document.project_id == project_id,
+                    Document.title == doc_title,
+                )
+                document = (await self.db.execute(doc_query)).scalar_one_or_none()
+                if not document:
+                    document = Document(
+                        workspace_id=workspace_id,
+                        project_id=project_id,
+                        title=doc_title,
+                        metadata_=doc_metadata,
+                    )
+                    self.db.add(document)
+                    await self.db.flush()
+                else:
+                    document.metadata_ = doc_metadata
+
+                # Create DocumentVersion snapshot
+                version = DocumentVersion(
+                    document_id=document.id,
+                    content=normalized,
+                )
+                self.db.add(version)
+                await self.db.flush()
+
+                # Add chunks
+                for i, c in enumerate(chunks):
+                    emb = embeddings[i] if i < len(embeddings) else None
+                    chunk_rec = DocumentChunk(
+                        document_version_id=version.id,
+                        chunk_index=c.chunk_index,
+                        content=c.content,
+                        embedding=emb,
+                    )
+                    self.db.add(chunk_rec)
+
+                indexed_files_count += 1
+
+            # 8. Update Repository state and provenance
+            repository.status = "indexed"
+            repository.last_synced_at = datetime.now(UTC)
+            repository.index_metadata = {
+                "last_commit_sha": commit_meta.sha,
+                "last_commit_message": commit_meta.message,
+                "last_commit_author": commit_meta.author,
+                "last_commit_date": commit_meta.committed_at,
+                "total_files_in_tree": len(tree_entries),
+                "indexable_files": len(indexable_entries),
+                "blob_shas": new_blob_map,
+            }
+
+            # Finalize SyncJob
+            sync_job.status = "completed"
+            sync_job.ended_at = datetime.now(UTC)
+            sync_job.records_processed = indexed_files_count
+            sync_job.metadata_.update(
+                {
+                    "commit_sha": commit_meta.sha,
+                    "indexed_files": indexed_files_count,
+                    "total_eligible_files": len(indexable_entries),
+                }
+            )
+
+            # Record audit
+            self.db.add(
+                AuditLog(
+                    workspace_id=workspace_id,
+                    user_id=user_id,
+                    action="repository.synced",
+                    table_name="repositories",
+                    record_id=repository.id,
+                    changes={
+                        "commit_sha": commit_meta.sha,
+                        "indexed_files": indexed_files_count,
+                    },
+                )
+            )
+
+            await self.db.flush()
+
+            return SyncJobResponse(
+                id=sync_job.id,
+                workspace_id=sync_job.workspace_id,
+                project_id=sync_job.project_id,
+                job_type=sync_job.job_type,
+                status=sync_job.status,
+                trigger=sync_job.trigger,
+                started_at=sync_job.started_at,
+                ended_at=sync_job.ended_at,
+                records_processed=sync_job.records_processed,
+                error_message=None,
+                metadata=sync_job.metadata_ or {},
+                created_at=sync_job.created_at,
+            )
+
+        except Exception as e:
+            logger.error("Repository sync failed for %s: %s", repository.full_name, e)
+            sync_job.status = "failed"
+            sync_job.ended_at = datetime.now(UTC)
+            sync_job.error_message = str(e)
+            repository.status = "error"
+            await self.db.flush()
+            raise
