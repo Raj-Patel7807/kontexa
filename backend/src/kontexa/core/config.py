@@ -106,6 +106,17 @@ class Settings(BaseSettings):
         gt=0,
         description="Maximum allowed character length for incoming chat prompts",
     )
+    ai_context_window_max_messages: int = Field(
+        default=20,
+        ge=2,
+        le=100,
+        description="Maximum number of historical conversation messages to include in LLM context",
+    )
+    ai_context_window_max_chars: int = Field(
+        default=24000,
+        ge=1000,
+        description="Maximum aggregate character budget for historical conversation turns",
+    )
     openai_api_key: str | None = Field(
         default=None,
         description="OpenAI API key (stored strictly server-side, never exposed to clients)",

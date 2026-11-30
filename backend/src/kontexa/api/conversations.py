@@ -4,6 +4,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi.responses import StreamingResponse
 
 from kontexa.api.deps import (
     get_conversation_service,
@@ -184,3 +185,43 @@ async def send_message(
         MessageResponse.model_validate(user_msg),
         MessageResponse.model_validate(assistant_msg),
     ]
+
+
+@router.post(
+    "/{conversation_id}/messages/stream",
+    response_class=StreamingResponse,
+    dependencies=[Depends(require_csrf)],
+    summary="Stream assistant response via Server-Sent Events",
+)
+async def stream_message(
+    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
+    conversation_id: Annotated[uuid.UUID, Path(description="Target conversation identifier")],
+    payload: MessageCreateRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    conv_service: Annotated[ConversationService, Depends(get_conversation_service)],
+) -> StreamingResponse:
+    """Stream assistant response deltas over Server-Sent Events (SSE).
+
+    Persists the incoming user prompt and the final accumulated assistant message into the database.
+    Emits events conforming to the Architecture Specification:
+    - `event: token` with JSON delta
+    - `event: usage` with token accounting
+    - `event: error` if a provider error occurs
+    - `event: done` upon terminal completion
+    """
+    event_generator = conv_service.stream_message(
+        workspace_id=workspace_id,
+        conversation_id=conversation_id,
+        user_id=user.id,
+        payload=payload,
+    )
+
+    return StreamingResponse(
+        event_generator,
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

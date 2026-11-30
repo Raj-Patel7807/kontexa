@@ -12,6 +12,7 @@ import {
   deleteConversationApi,
   listMessagesApi,
   sendMessageApi,
+  streamMessageApi,
   ConversationItem,
   MessageItem,
 } from "../lib/conversations";
@@ -48,9 +49,12 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingContent, setStreamingContent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll messages
@@ -60,7 +64,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, streamingContent]);
 
   // Initial user & workspaces load
   useEffect(() => {
@@ -165,43 +169,126 @@ export default function ChatPage() {
     });
   };
 
+  const handleStopGeneration = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsStreaming(false);
+    setIsSending(false);
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedWorkspace || !selectedConversation || !inputContent.trim() || isSending) return;
+    if (!selectedWorkspace || !selectedConversation || !inputContent.trim() || isSending || isStreaming) return;
 
     const content = inputContent.trim();
     setInputContent("");
     setIsSending(true);
+    setIsStreaming(true);
+    setStreamingContent("");
     setError(null);
 
-    // Generate client-side idempotency key to prevent double submits
+    // Optimistically insert user message into view
+    const tempUserMsgId = `temp_user_${Date.now()}`;
+    const optimisticUserMsg: MessageItem = {
+      id: tempUserMsgId,
+      conversation_id: selectedConversation.id,
+      user_id: user?.id || null,
+      role: "user",
+      content,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticUserMsg]);
+
+    // Generate client-side idempotency key to prevent duplicate turns
     const idempotencyKey = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
+    // Update conversation title immediately in list if default
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === selectedConversation.id
+          ? { ...c, title: c.title === "New Conversation" ? content.slice(0, 45) : c.title }
+          : c
+      )
+    );
+
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+    let accumulatedText = "";
+
     try {
-      const newMessages = await sendMessageApi(
+      await streamMessageApi(
         selectedWorkspace.id,
         selectedConversation.id,
         content,
+        {
+          onToken: (delta: string) => {
+            accumulatedText += delta;
+            setStreamingContent((prev) => prev + delta);
+          },
+          onError: (errPayload) => {
+            setError(`[${errPayload.code}] ${errPayload.message}`);
+          },
+          onDone: async () => {
+            setIsStreaming(false);
+            setStreamingContent("");
+            abortControllerRef.current = null;
+            // Refetch authoritative persisted messages from server
+            try {
+              const freshMessages = await listMessagesApi(selectedWorkspace.id, selectedConversation.id);
+              setMessages(freshMessages);
+            } catch {
+              // If refetch fails, keep accumulated text as assistant message
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: `asst_${Date.now()}`,
+                  conversation_id: selectedConversation.id,
+                  user_id: null,
+                  role: "assistant",
+                  content: accumulatedText,
+                  created_at: new Date().toISOString(),
+                },
+              ]);
+            }
+          },
+        },
+        abortController.signal,
         idempotencyKey,
         csrfToken
       );
-
-      setMessages((prev) => [...prev, ...newMessages]);
-
-      // Update conversation title in list if changed
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedConversation.id
-            ? { ...c, title: c.title === "New Conversation" ? content.slice(0, 45) : c.title }
-            : c
-        )
-      );
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to send message");
-      // Restore input content on error
-      setInputContent(content);
+      if (abortController.signal.aborted) {
+        // User stopped generation: fetch whatever was saved up to that point
+        try {
+          const freshMessages = await listMessagesApi(selectedWorkspace.id, selectedConversation.id);
+          setMessages(freshMessages);
+        } catch {
+          // ignore
+        }
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to stream message");
+        // Fallback to standard synchronous message send if stream endpoint unavailable
+        try {
+          const fallbackMessages = await sendMessageApi(
+            selectedWorkspace.id,
+            selectedConversation.id,
+            content,
+            idempotencyKey,
+            csrfToken
+          );
+          setMessages((prev) => [...prev.filter((m) => m.id !== tempUserMsgId), ...fallbackMessages]);
+        } catch (fallbackErr: unknown) {
+          setError(fallbackErr instanceof Error ? fallbackErr.message : "Failed to send message");
+          setInputContent(content);
+        }
+      }
     } finally {
+      setIsStreaming(false);
       setIsSending(false);
+      setStreamingContent("");
+      abortControllerRef.current = null;
     }
   };
 
@@ -410,6 +497,32 @@ export default function ChatPage() {
                   );
                 })
               )}
+
+              {/* Streaming Partial Assistant Response */}
+              {isStreaming && (
+                <div className="flex flex-col items-start animate-in fade-in duration-200">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-mono uppercase text-indigo-400 font-semibold flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+                      Kontexa Assistant
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">streaming...</span>
+                  </div>
+                  <div className="max-w-2xl px-4 py-3 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap bg-slate-900 border border-indigo-500/30 text-slate-200 rounded-bl-sm font-sans shadow-lg shadow-indigo-500/5">
+                    {streamingContent ? (
+                      streamingContent
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-slate-500 italic">
+                        <span className="w-1 h-1 rounded-full bg-slate-400 animate-bounce" />
+                        <span className="w-1 h-1 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]" />
+                        <span className="w-1 h-1 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]" />
+                        Thinking...
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div ref={messagesEndRef} />
             </div>
 
@@ -422,20 +535,31 @@ export default function ChatPage() {
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    disabled={isSending}
-                    placeholder="Ask Kontexa or describe a task..."
+                    disabled={isSending && !isStreaming}
+                    placeholder={isStreaming ? "Generating response..." : "Ask Kontexa or describe a task..."}
                     value={inputContent}
                     onChange={(e) => setInputContent(e.target.value)}
                     className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
                   />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!inputContent.trim() || isSending}
-                    isLoading={isSending}
-                  >
-                    Send
-                  </Button>
+                  {isStreaming ? (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={handleStopGeneration}
+                    >
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!inputContent.trim() || isSending}
+                      isLoading={isSending}
+                    >
+                      Send
+                    </Button>
+                  )}
                 </div>
               </form>
             )}

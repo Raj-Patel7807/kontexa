@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,7 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.ai.exceptions import AIProviderError
 from kontexa.ai.gateway import AIGateway
-from kontexa.ai.interfaces import LLMMessage, LLMRequest
+from kontexa.ai.interfaces import LLMRequest, TokenUsage
+from kontexa.ai.models import calculate_token_cost
+from kontexa.chat.context import assemble_conversation_context
+from kontexa.chat.events import (
+    format_done_event,
+    format_error_event,
+    format_token_event,
+    format_usage_event,
+)
 from kontexa.core.exceptions import ResourceNotFoundError
 from kontexa.database.models.conversations import Conversation
 from kontexa.database.models.messages import Message
@@ -313,7 +322,7 @@ class ConversationService:
                 f"inside workspace '{workspace_name}'."
             )
 
-        # Assemble conversational turn history for context window
+        # Assemble conversational turn history using context window limits
         history_query = (
             select(Message)
             .where(
@@ -321,18 +330,18 @@ class ConversationService:
                 Message.id != user_msg.id,
             )
             .order_by(Message.created_at.desc())
-            .limit(10)
+            .limit(self.ai_gateway.settings.ai_context_window_max_messages)
         )
         history_res = await self.db.execute(history_query)
         prior_messages = list(reversed(history_res.scalars().all()))
 
-        llm_messages: list[LLMMessage] = []
-        for m in prior_messages:
-            role_val = m.role.value if hasattr(m.role, "value") else str(m.role)
-            llm_messages.append(LLMMessage(role=role_val, content=m.content))
-
-        # Append current user prompt
-        llm_messages.append(LLMMessage(role="user", content=payload.content))
+        llm_messages = assemble_conversation_context(
+            prior_messages=prior_messages,
+            current_prompt=payload.content,
+            system_prompt=system_prompt,
+            max_messages=self.ai_gateway.settings.ai_context_window_max_messages,
+            max_characters=self.ai_gateway.settings.ai_context_window_max_chars,
+        )
 
         llm_request = LLMRequest(
             messages=llm_messages,
@@ -396,3 +405,257 @@ class ConversationService:
         await self.db.refresh(assistant_msg)
 
         return user_msg, assistant_msg
+
+    async def stream_message(
+        self,
+        workspace_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        user_id: uuid.UUID,
+        payload: MessageCreateRequest,
+    ) -> AsyncIterator[str]:
+        """Stream assistant response deltas as Server-Sent Events (SSE).
+
+        Yields SSE formatted frames (token, usage, error, done) while persisting the
+        user message and the accumulated final assistant message into the database.
+        Includes cancellation handling, idempotency deduplication, and context management.
+
+        Args:
+            workspace_id: ID of the workspace tenancy.
+            conversation_id: ID of the active conversation thread.
+            user_id: ID of the requesting user.
+            payload: Message creation request containing user prompt and optional idempotency key.
+
+        Yields:
+            str: SSE encoded strings ready for transmission over HTTP.
+        """
+        # 1. Authorize workspace membership
+        await self.ws_service.require_workspace_access(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            required_role=WorkspaceRole.MEMBER,
+        )
+
+        # 2. Verify conversation exists and belongs to workspace
+        conversation = await self.get_conversation(
+            workspace_id=workspace_id,
+            conversation_id=conversation_id,
+            user_id=user_id,
+        )
+
+        metadata: dict[str, Any] = {}
+        if payload.idempotency_key:
+            metadata["idempotency_key"] = payload.idempotency_key
+            # Check for existing message with matching idempotency key in this conversation
+            existing_query = select(Message).where(
+                Message.conversation_id == conversation_id,
+                Message.role == MessageRole.USER,
+            )
+            existing_res = await self.db.execute(existing_query)
+            for msg in existing_res.scalars().all():
+                if (
+                    msg.metadata_
+                    and msg.metadata_.get("idempotency_key") == payload.idempotency_key
+                ):
+                    # Found duplicate request: fetch persisted assistant response and stream once
+                    assist_query = (
+                        select(Message)
+                        .where(
+                            Message.conversation_id == conversation_id,
+                            Message.role == MessageRole.ASSISTANT,
+                            Message.created_at >= msg.created_at,
+                        )
+                        .order_by(Message.created_at.asc())
+                        .limit(1)
+                    )
+                    assist_res = await self.db.execute(assist_query)
+                    assist_msg = assist_res.scalar_one_or_none()
+                    if assist_msg:
+                        yield format_token_event(assist_msg.content)
+                        yield format_done_event()
+                        return
+
+        # 3. Persist user message
+        user_msg = Message(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            role=MessageRole.USER,
+            content=payload.content,
+            metadata_=metadata if metadata else None,
+        )
+        self.db.add(user_msg)
+
+        if not conversation.title or conversation.title == "New Conversation":
+            conversation.title = generate_title_from_content(payload.content)
+
+        conversation.updated_at = datetime.now(UTC)
+        await self.db.commit()
+        await self.db.refresh(user_msg)
+
+        # 4. Resolve workspace and project metadata for prompt rendering
+        workspace_name = "Workspace"
+        project_name: str | None = None
+        try:
+            workspace = await self.ws_service.get_workspace(
+                workspace_id=workspace_id, user_id=user_id
+            )
+            workspace_name = workspace.name
+            if conversation.project_id:
+                project = await self.ws_service.get_project(
+                    workspace_id=workspace_id,
+                    project_id=conversation.project_id,
+                    user_id=user_id,
+                )
+                project_name = project.name
+        except Exception:
+            pass
+
+        try:
+            system_prompt = self.ai_gateway.render_prompt(
+                "system_chat",
+                version="v1",
+                workspace_name=workspace_name,
+                project_name=project_name or "General Workspace",
+            )
+        except Exception:
+            system_prompt = (
+                f"You are Kontexa, an intelligent AI software engineering assistant operating "
+                f"inside workspace '{workspace_name}'."
+            )
+
+        # 5. Assemble context window
+        history_query = (
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.id != user_msg.id,
+            )
+            .order_by(Message.created_at.desc())
+            .limit(self.ai_gateway.settings.ai_context_window_max_messages)
+        )
+        history_res = await self.db.execute(history_query)
+        prior_messages = list(reversed(history_res.scalars().all()))
+
+        llm_messages = assemble_conversation_context(
+            prior_messages=prior_messages,
+            current_prompt=payload.content,
+            system_prompt=system_prompt,
+            max_messages=self.ai_gateway.settings.ai_context_window_max_messages,
+            max_characters=self.ai_gateway.settings.ai_context_window_max_chars,
+        )
+
+        llm_request = LLMRequest(
+            messages=llm_messages,
+            system_prompt=system_prompt,
+        )
+
+        # 6. Stream tokens and track completion
+        accumulated_chunks: list[str] = []
+        model_used: str = self.ai_gateway.settings.ai_default_chat_model
+        provider_used: str = self.ai_gateway.settings.ai_default_provider
+        is_error = False
+
+        try:
+            async for chunk in self.ai_gateway.stream_chat(
+                request=llm_request,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                db=self.db,
+            ):
+                if chunk.model:
+                    model_used = chunk.model
+                if chunk.delta:
+                    accumulated_chunks.append(chunk.delta)
+                    yield format_token_event(chunk.delta)
+
+        except AIProviderError as exc:
+            is_error = True
+            logger.warning(
+                "AI Provider error during streaming in conversation %s: %s",
+                conversation_id,
+                exc.internal_message,
+            )
+            yield format_error_event(code=exc.code, message=exc.safe_message)
+            if not accumulated_chunks:
+                accumulated_chunks.append(
+                    f"**[AI Service Notice]** Unable to complete response. {exc.safe_message}"
+                )
+        except Exception as exc:
+            is_error = True
+            logger.error(
+                "Unexpected failure during streaming in conversation %s: %s",
+                conversation_id,
+                exc,
+            )
+            yield format_error_event(
+                code="SYSTEM_ERROR",
+                message="An unexpected system error occurred while generating the response.",
+            )
+            if not accumulated_chunks:
+                accumulated_chunks.append(
+                    "**[AI Service Notice]** An unexpected system error occurred while generating "
+                    "a response. Please retry shortly."
+                )
+
+        full_content = "".join(accumulated_chunks)
+
+        # Calculate approximate usage and cost
+        prompt_tokens = sum(len(m.content.split()) for m in llm_messages) + (
+            len(system_prompt.split()) if system_prompt else 0
+        )
+        completion_tokens = len(full_content.split())
+        total_tokens = prompt_tokens + completion_tokens
+        cost_usd, cost_cents = calculate_token_cost(model_used, prompt_tokens, completion_tokens)
+
+        # Emit usage event if not failed before tokens
+        if not is_error or completion_tokens > 0:
+            yield format_usage_event(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                model=model_used,
+                cost_usd=cost_usd,
+            )
+
+        # 7. Persist accumulated assistant message
+        assistant_metadata: dict[str, Any] = {
+            "model": model_used,
+            "provider": provider_used,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+            "cost_usd": cost_usd,
+            "streamed": True,
+        }
+        if is_error:
+            assistant_metadata["error"] = True
+
+        assistant_msg = Message(
+            conversation_id=conversation_id,
+            user_id=None,
+            role=MessageRole.ASSISTANT,
+            content=full_content,
+            metadata_=assistant_metadata,
+        )
+        self.db.add(assistant_msg)
+
+        # Record AI usage in database
+        usage_record = TokenUsage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            cost_usd=cost_usd,
+            cost_cents=cost_cents,
+        )
+        await self.ai_gateway.record_usage(
+            db=self.db,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            model_name=model_used,
+            provider_name=provider_used,
+            usage=usage_record,
+        )
+
+        await self.db.commit()
+
+        # Emit terminal done signal
+        yield format_done_event()

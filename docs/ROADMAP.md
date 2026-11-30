@@ -65,9 +65,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Conversation CRUD, multipart/text message persistence, thread history APIs, title auto-generation policy, idempotency deduplication, and Next.js chat interface with history sidebar and message composer.
 - **Sprint 11 — AI gateway, provider abstraction and model registry** `[COMPLETED]`
   - Provider-independent LLM and embedding interfaces, mock provider adapter (offline/deterministic), OpenAI adapter (direct HTTP without third-party vendor SDK), model registry with pricing/token normalization, exponential retry with jitter, cost & token usage logging, provider error mapping & sanitization, request character length limits, provider health checks, versioned prompt template registry with 4 built-in engineering templates. Integrated into conversation message dispatch.
-- **Sprint 12 — Streamed chat experience** `[NEXT SPRINT]`
-  - SSE streaming endpoint, frontend streaming client, cancellation handling, markdown rendering.
-- **Sprint 13 — Knowledge ingestion and document processing**
+- **Sprint 12 — Streamed chat experience** `[COMPLETED]`
+  - Server-Sent Events (SSE) streaming endpoint (`/messages/stream`), incremental token deltas, usage frames, safe error sanitization, `[DONE]` terminal signal, `ContextWindowManager` truncation (count and character budget), cancellation/stop generation via `AbortController`, idempotency deduplication avoiding duplicate messages on reconnect, and Next.js streaming chat UI with real-time token rendering.
+- **Sprint 13 — Knowledge ingestion and document processing** `[NEXT SPRINT]`
   - Document upload, text extraction, content hashing, sliding-window chunking, and storage.
 - **Sprint 14 — Hybrid retrieval, embeddings and citations**
   - Embedding generation, pgvector similarity search, reranking, source citation attribution in chat answers.
