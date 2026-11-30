@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kontexa.ai.gateway import AIGateway
+from kontexa.ai.interfaces import EmbeddingRequest
 from kontexa.core.exceptions import ResourceNotFoundError
 from kontexa.database.models.documents import Document, DocumentChunk, DocumentVersion
 from kontexa.database.models.sync_jobs import SyncJob
@@ -29,11 +31,13 @@ class KnowledgeService:
         ws_service: WorkspaceService,
         storage: BaseStorageAdapter | None = None,
         chunker: SlidingWindowChunker | None = None,
+        ai_gateway: AIGateway | None = None,
     ) -> None:
         self.db = db
         self.ws_service = ws_service
         self.storage = storage or LocalStorageAdapter()
         self.chunker = chunker or SlidingWindowChunker()
+        self.ai_gateway = ai_gateway or AIGateway()
 
     async def list_documents(
         self,
@@ -255,7 +259,21 @@ class KnowledgeService:
         # 7. Chunk normalized text
         chunks: list[TextChunk] = self.chunker.chunk_text(normalized_text)
 
-        # 8. Create Document and DocumentVersion records
+        # 8. Generate embeddings for chunks via AI gateway
+        chunk_texts = [c.content for c in chunks]
+        embeddings: list[list[float]] = []
+        if chunk_texts:
+            try:
+                emb_res = await self.ai_gateway.generate_embeddings(
+                    EmbeddingRequest(texts=chunk_texts)
+                )
+                embeddings = emb_res.embeddings
+            except Exception as e:
+                logger.warning(
+                    "Embedding generation skipped or failed during document ingestion: %s", e
+                )
+
+        # 9. Create Document and DocumentVersion records
         metadata_payload = {
             "filename": filename,
             "content_hash": content_hash,
@@ -285,16 +303,18 @@ class KnowledgeService:
         self.db.add(document_version)
         await self.db.flush()
 
-        # Insert chunks
-        for c in chunks:
+        # Insert chunks with generated embeddings
+        for i, c in enumerate(chunks):
+            chunk_embedding = embeddings[i] if i < len(embeddings) else None
             chunk_record = DocumentChunk(
                 document_version_id=document_version.id,
                 chunk_index=c.chunk_index,
                 content=c.content,
+                embedding=chunk_embedding,
             )
             self.db.add(chunk_record)
 
-        # 9. Record SyncJob for observability
+        # 10. Record SyncJob for observability
         job_record = SyncJob(
             workspace_id=workspace_id,
             project_id=project_id,

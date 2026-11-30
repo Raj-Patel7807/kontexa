@@ -69,11 +69,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Server-Sent Events (SSE) streaming endpoint (`/messages/stream`), incremental token deltas, usage frames, safe error sanitization, `[DONE]` terminal signal, `ContextWindowManager` truncation (count and character budget), cancellation/stop generation via `AbortController`, idempotency deduplication avoiding duplicate messages on reconnect, and Next.js streaming chat UI with real-time token rendering.
 - **Sprint 13 — Knowledge ingestion and document processing** `[COMPLETED]`
   - Source-agnostic document upload, validation, 25MB ceiling, malware-scan integration point, text extraction (Markdown/TXT/code/PDF), normalization, sliding-window chunking with token overlap, SHA-256 deduplication, versioning, sync job status observability, and Next.js document library.
-- **Sprint 14 — Hybrid retrieval, embeddings and citations** `[NEXT SPRINT]`
-  - Embedding generation, pgvector similarity search, reranking, source citation attribution in chat answers.
-
-### Phase 4: GitHub Connector & Code Intelligence (Sprints 15–18)
-- **Sprint 15 — GitHub connector foundation and repository synchronization**
+- **Sprint 14 — Hybrid retrieval, embeddings and citations** `[COMPLETED]`
+  - Embedding persistence, pgvector similarity search, PostgreSQL lexical search, Reciprocal Rank Fusion (RRF), RAGService, source provenance citations, retrieval diagnostics, prompt injection containment, anti-hallucination refusal, and Next.js RAG search interface.
+- **Sprint 15 — GitHub connector foundation and repository synchronization** `[NEXT SPRINT]`
   - GitHub App integration, OAuth flow, repository selection, file tree synchronization, and background sync jobs.
 - **Sprint 16 — Codebase parsing, symbol extraction and dependency graph**
   - Language-aware parsing, symbol table extraction, import analysis, AST indexing.
