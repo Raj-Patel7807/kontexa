@@ -87,9 +87,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Built typed tool registry with JSON schemas, risk tiers, and read/write execution policies.
   - Implemented human-in-the-loop approval workflow with deterministic SHA-256 immutable plan hash binding, argument tampering rejection, expiration enforcement, and full AuditLog recording.
   - Interactive Next.js Tool Registry and Action Approvals interface.
-- **Sprint 20 — Sandboxed workspace and test execution engine** `[NEXT SPRINT]`
-  - Isolated file editing workspace, path traversal guards, test execution in sandbox, timeout and resource limits.
-- **Sprint 21 — Draft pull request lifecycle and human verification**
+- **Sprint 20 — Sandboxed workspace and test execution engine** `[COMPLETED]`
+  - Implemented bounded development task planning, plan hash approval gating, and isolated ephemeral workspace runner.
+  - Applied path traversal guards, disk/memory limits, blocked sensitive patterns (.env, id_rsa), bounded test repair loops, independent secondary verification, and patch extraction.
+  - Interactive Next.js Agent Tasks dashboard connected to real backend endpoints.
+- **Sprint 21 — Draft pull request lifecycle and human verification** `[NEXT SPRINT]`
   - Diff generation, human review UI, draft PR creation via GitHub API upon explicit approval. No auto-merge.
 
 ### Phase 6: Cross-Source Context & Hardening (Sprints 22–25)

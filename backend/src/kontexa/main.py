@@ -18,6 +18,7 @@ from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
 from kontexa.api.rag import router as rag_router
 from kontexa.api.repositories import router as repositories_router
+from kontexa.api.tasks import router as tasks_router
 from kontexa.api.tools import router as tools_router
 from kontexa.api.workflows import router as workflows_router
 from kontexa.api.workspaces import router as workspaces_router
@@ -80,6 +81,13 @@ OPENAPI_TAGS = [
         "name": "Tools & Approvals",
         "description": (
             "Typed tool registry, risk tiers, human-in-the-loop approvals, and audit logging."
+        ),
+    },
+    {
+        "name": "Agent Tasks & Execution",
+        "description": (
+            "Bounded development tasks: context gathering, structured planning, "
+            "approval gating, isolated sandbox execution, and test repair loops."
         ),
     },
     {
@@ -193,6 +201,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(workflows_router)
     app.include_router(tools_router, prefix=app_settings.api_v1_prefix)
     app.include_router(tools_router)
+    app.include_router(tasks_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(tasks_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)
