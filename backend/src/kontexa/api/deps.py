@@ -17,6 +17,7 @@ from kontexa.database.session import get_db
 from kontexa.schemas.workspaces import WorkspaceRole
 from kontexa.services.auth import AuthService
 from kontexa.services.conversations import ConversationService
+from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.workspaces import WorkspaceService
 
 
@@ -61,6 +62,14 @@ def get_conversation_service(
 ) -> ConversationService:
     """Dependency provider for conversation and message persistence operations."""
     return ConversationService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
+
+
+def get_knowledge_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+) -> KnowledgeService:
+    """Dependency provider for knowledge document ingestion and chunking operations."""
+    return KnowledgeService(db=db, ws_service=ws_service)
 
 
 async def get_current_user_and_session(

@@ -12,6 +12,7 @@ from kontexa.api.ai import router as ai_router
 from kontexa.api.auth import router as auth_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
+from kontexa.api.knowledge import router as knowledge_router
 from kontexa.api.workspaces import router as workspaces_router
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
@@ -38,6 +39,10 @@ OPENAPI_TAGS = [
     {
         "name": "Conversations & Chat",
         "description": "Persistent conversation threads, message history, and AI responses.",
+    },
+    {
+        "name": "Knowledge & Documents",
+        "description": "Document ingestion, chunking, deduplication, and knowledge storage.",
     },
     {
         "name": "AI Gateway",
@@ -136,6 +141,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(workspaces_router)
     app.include_router(conversations_router, prefix=app_settings.api_v1_prefix)
     app.include_router(conversations_router)
+    app.include_router(knowledge_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(knowledge_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)
     app.include_router(ai_router)
 

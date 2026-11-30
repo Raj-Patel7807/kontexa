@@ -67,9 +67,9 @@ To avoid building shallow integrations that provide little engineering value, co
   - Provider-independent LLM and embedding interfaces, mock provider adapter (offline/deterministic), OpenAI adapter (direct HTTP without third-party vendor SDK), model registry with pricing/token normalization, exponential retry with jitter, cost & token usage logging, provider error mapping & sanitization, request character length limits, provider health checks, versioned prompt template registry with 4 built-in engineering templates. Integrated into conversation message dispatch.
 - **Sprint 12 — Streamed chat experience** `[COMPLETED]`
   - Server-Sent Events (SSE) streaming endpoint (`/messages/stream`), incremental token deltas, usage frames, safe error sanitization, `[DONE]` terminal signal, `ContextWindowManager` truncation (count and character budget), cancellation/stop generation via `AbortController`, idempotency deduplication avoiding duplicate messages on reconnect, and Next.js streaming chat UI with real-time token rendering.
-- **Sprint 13 — Knowledge ingestion and document processing** `[NEXT SPRINT]`
-  - Document upload, text extraction, content hashing, sliding-window chunking, and storage.
-- **Sprint 14 — Hybrid retrieval, embeddings and citations**
+- **Sprint 13 — Knowledge ingestion and document processing** `[COMPLETED]`
+  - Source-agnostic document upload, validation, 25MB ceiling, malware-scan integration point, text extraction (Markdown/TXT/code/PDF), normalization, sliding-window chunking with token overlap, SHA-256 deduplication, versioning, sync job status observability, and Next.js document library.
+- **Sprint 14 — Hybrid retrieval, embeddings and citations** `[NEXT SPRINT]`
   - Embedding generation, pgvector similarity search, reranking, source citation attribution in chat answers.
 
 ### Phase 4: GitHub Connector & Code Intelligence (Sprints 15–18)
