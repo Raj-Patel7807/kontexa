@@ -91,8 +91,13 @@ To avoid building shallow integrations that provide little engineering value, co
   - Implemented bounded development task planning, plan hash approval gating, and isolated ephemeral workspace runner.
   - Applied path traversal guards, disk/memory limits, blocked sensitive patterns (.env, id_rsa), bounded test repair loops, independent secondary verification, and patch extraction.
   - Interactive Next.js Agent Tasks dashboard connected to real backend endpoints.
-- **Sprint 21 — Draft pull request lifecycle and human verification** `[NEXT SPRINT]`
-  - Diff generation, human review UI, draft PR creation via GitHub API upon explicit approval. No auto-merge.
+- **Sprint 21 — Draft pull request lifecycle and human verification** `[COMPLETED]`
+  - Implemented pre-flight review bundle displaying changed files, unified diff, test results, base branch, and proposed head branch slug.
+  - Enforced explicit human approval binding immutable plan hash; rejection on mismatch or unverified task.
+  - Implemented secure token retrieval and decryption with AES-256-GCM, GitHub API draft PR dispatch, and immutable AuditLog recording.
+  - Strictly prohibited automated merge under any circumstances.
+  - Built interactive Next.js Pull Request review and gated creation dashboard.
+  - Verified with comprehensive unit test coverage (`test_github_pull_requests.py`).
 
 ### Phase 6: Cross-Source Context & Hardening (Sprints 22–25)
 - **Sprint 22 — Secondary engineering connector**

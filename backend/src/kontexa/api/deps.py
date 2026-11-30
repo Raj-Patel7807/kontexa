@@ -20,6 +20,7 @@ from kontexa.services.code import CodeSearchService
 from kontexa.services.connectors import ConnectorService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
+from kontexa.services.pull_requests import GitHubPullRequestService
 from kontexa.services.rag import RAGService
 from kontexa.services.sync import RepositorySyncService
 from kontexa.services.tasks import AgentTaskExecutionService
@@ -157,6 +158,21 @@ def get_agent_task_service(
         code_service=code_service,
         tool_service=tool_service,
         ai_gateway=ai_gateway,
+    )
+
+
+def get_github_pr_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    task_service: Annotated[AgentTaskExecutionService, Depends(get_agent_task_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> GitHubPullRequestService:
+    """Dependency provider for GitHub draft pull request workflows."""
+    return GitHubPullRequestService(
+        db=db,
+        ws_service=ws_service,
+        task_service=task_service,
+        settings=settings,
     )
 
 

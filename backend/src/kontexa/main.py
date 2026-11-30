@@ -16,6 +16,7 @@ from kontexa.api.connectors import webhook_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
+from kontexa.api.pull_requests import router as pull_requests_router
 from kontexa.api.rag import router as rag_router
 from kontexa.api.repositories import router as repositories_router
 from kontexa.api.tasks import router as tasks_router
@@ -88,6 +89,13 @@ OPENAPI_TAGS = [
         "description": (
             "Bounded development tasks: context gathering, structured planning, "
             "approval gating, isolated sandbox execution, and test repair loops."
+        ),
+    },
+    {
+        "name": "GitHub Pull Requests",
+        "description": (
+            "Gated GitHub write path: pre-flight review, unified diff inspection, "
+            "explicit approval gating, branch creation, and draft PR generation."
         ),
     },
     {
@@ -203,6 +211,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(tools_router)
     app.include_router(tasks_router, prefix=app_settings.api_v1_prefix)
     app.include_router(tasks_router)
+    app.include_router(pull_requests_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(pull_requests_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

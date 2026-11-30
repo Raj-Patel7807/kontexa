@@ -71,6 +71,8 @@ class SandboxExecutionLimits(BaseModel):
 class TestRunOutcome(BaseModel):
     """Result of running test command inside isolated sandbox."""
 
+    __test__ = False
+
     attempt_number: int
     command: str
     exit_code: int
