@@ -18,6 +18,7 @@ from kontexa.schemas.workspaces import WorkspaceRole
 from kontexa.services.auth import AuthService
 from kontexa.services.code import CodeSearchService
 from kontexa.services.connectors import ConnectorService
+from kontexa.services.context_graph import ContextGraphService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.pull_requests import GitHubPullRequestService
@@ -172,6 +173,21 @@ def get_github_pr_service(
         db=db,
         ws_service=ws_service,
         task_service=task_service,
+        settings=settings,
+    )
+
+
+def get_context_graph_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ContextGraphService:
+    """Dependency provider for normalized cross-tool context graph service."""
+    return ContextGraphService(
+        db=db,
+        ws_service=ws_service,
+        ai_gateway=ai_gateway,
         settings=settings,
     )
 

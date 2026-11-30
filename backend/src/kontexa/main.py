@@ -13,6 +13,7 @@ from kontexa.api.auth import router as auth_router
 from kontexa.api.code import router as code_router
 from kontexa.api.connectors import router as connectors_router
 from kontexa.api.connectors import webhook_router
+from kontexa.api.context_graph import router as context_graph_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
@@ -96,6 +97,13 @@ OPENAPI_TAGS = [
         "description": (
             "Gated GitHub write path: pre-flight review, unified diff inspection, "
             "explicit approval gating, branch creation, and draft PR generation."
+        ),
+    },
+    {
+        "name": "Context Graph & Multi-Source Intelligence",
+        "description": (
+            "Normalized cross-tool context graph connecting GitHub and Linear artifacts "
+            "with explainable semantic relations and cross-source query synthesis."
         ),
     },
     {
@@ -213,6 +221,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(tasks_router)
     app.include_router(pull_requests_router, prefix=app_settings.api_v1_prefix)
     app.include_router(pull_requests_router)
+    app.include_router(context_graph_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(context_graph_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

@@ -27,11 +27,11 @@ def test_alembic_migration_chain_is_strictly_linear() -> None:
     # 1. Ensure exactly one head revision
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected exactly 1 migration head, found: {heads}"
-    assert heads[0] == "20261125_0003"
+    assert heads[0] == "20261130_0004"
 
     # 2. Walk revision chain from head back to base
     revisions: list[str] = []
-    current = script.get_revision("20261125_0003")
+    current = script.get_revision("20261130_0004")
     while current is not None:
         revisions.append(current.revision)
         down = current.down_revision
@@ -41,6 +41,7 @@ def test_alembic_migration_chain_is_strictly_linear() -> None:
         current = script.get_revision(down)
 
     expected_chain = [
+        "20261130_0004",
         "20261125_0003",
         "20260904_0002",
         "20260811_0001",

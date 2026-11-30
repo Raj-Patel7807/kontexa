@@ -16,6 +16,7 @@ from kontexa.connectors.base import (
 )
 from kontexa.connectors.crypto import decrypt_token, encrypt_token
 from kontexa.connectors.github import GitHubConnector
+from kontexa.connectors.linear import LinearConnector
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
 from kontexa.core.exceptions import ResourceNotFoundError
@@ -55,6 +56,11 @@ class ConnectorService:
             self.registry.get(ConnectorType.GITHUB)
         except ValueError:
             self.registry.register(GitHubConnector(settings=self.settings))
+
+        try:
+            self.registry.get(ConnectorType.LINEAR)
+        except ValueError:
+            self.registry.register(LinearConnector(settings=self.settings))
 
     async def list_connectors(
         self,

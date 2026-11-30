@@ -310,4 +310,40 @@ CREATE TABLE audit_logs (
 CREATE INDEX idx_audit_workspace ON audit_logs (workspace_id);
 CREATE INDEX idx_audit_time ON audit_logs (created_at);
 
+CREATE TABLE context_nodes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    project_id UUID REFERENCES projects (id) ON DELETE CASCADE,
+    provider VARCHAR(50) NOT NULL,
+    node_type VARCHAR(50) NOT NULL,
+    source_id VARCHAR(255) NOT NULL,
+    title VARCHAR(500) NOT NULL,
+    summary TEXT,
+    url VARCHAR(1000),
+    sync_cursor VARCHAR(255),
+    required_permission VARCHAR(50) NOT NULL DEFAULT 'viewer',
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_context_nodes_workspace_source UNIQUE (workspace_id, provider, node_type, source_id)
+);
+CREATE INDEX idx_context_nodes_workspace ON context_nodes (workspace_id);
+CREATE INDEX idx_context_nodes_project ON context_nodes (project_id);
+CREATE INDEX idx_context_nodes_source_lookup ON context_nodes (provider, node_type, source_id);
+
+CREATE TABLE context_edges (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id UUID NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    source_node_id UUID NOT NULL REFERENCES context_nodes (id) ON DELETE CASCADE,
+    target_node_id UUID NOT NULL REFERENCES context_nodes (id) ON DELETE CASCADE,
+    relation_type VARCHAR(50) NOT NULL,
+    confidence FLOAT NOT NULL DEFAULT 1.0,
+    explanation TEXT NOT NULL,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_context_edges_source_target_rel UNIQUE (source_node_id, target_node_id, relation_type)
+);
+CREATE INDEX idx_context_edges_workspace ON context_edges (workspace_id);
+CREATE INDEX idx_context_edges_relation ON context_edges (relation_type);
+
 COMMIT;

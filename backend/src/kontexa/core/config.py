@@ -167,6 +167,22 @@ class Settings(BaseSettings):
         default="http://localhost:3000/connectors/github/callback",
         description="Authorized OAuth redirect URI for GitHub connector",
     )
+    linear_client_id: str | None = Field(
+        default=None,
+        description="Linear OAuth App client ID",
+    )
+    linear_client_secret: str | None = Field(
+        default=None,
+        description="Linear OAuth App client secret (stored server-side only)",
+    )
+    linear_webhook_secret: str | None = Field(
+        default="dev-linear-webhook-secret-kontexa",
+        description="HMAC SHA-256 secret for validating inbound Linear webhook payloads",
+    )
+    linear_redirect_uri: str = Field(
+        default="http://localhost:3000/connectors/linear/callback",
+        description="Authorized OAuth redirect URI for Linear connector",
+    )
 
     @model_validator(mode="after")
     def validate_production_invariants(self) -> "Settings":

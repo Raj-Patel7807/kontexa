@@ -42,6 +42,8 @@ def test_all_schema_tables_are_registered() -> None:
         "ai_models",
         "ai_usage",
         "audit_logs",
+        "context_nodes",
+        "context_edges",
     }
 
 

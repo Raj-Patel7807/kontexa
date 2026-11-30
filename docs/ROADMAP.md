@@ -100,8 +100,13 @@ To avoid building shallow integrations that provide little engineering value, co
   - Verified with comprehensive unit test coverage (`test_github_pull_requests.py`).
 
 ### Phase 6: Cross-Source Context & Hardening (Sprints 22–25)
-- **Sprint 22 — Secondary engineering connector**
-  - Connect second engineering data source (Linear or Jira); ingest metadata, sync jobs.
+- **Sprint 22 — Secondary engineering connector and context graph** `[COMPLETED]`
+  - Implemented end-to-end Linear connector with OAuth 2.0 PKCE, webhook signature validation, and issue sync.
+  - Built normalized cross-tool context graph models (`context_nodes`, `context_edges`) with migration `20261130_0004_context_graph.py`.
+  - Added explainable semantic directed relationships (`resolves`, `implements`, `mentions`) with confidence scores.
+  - Implemented cross-source contextual inquiry citing both GitHub and Linear sources with workspace tenant scoping and access control.
+  - Built interactive Next.js Context Graph dashboard and search bar.
+  - Covered in `test_context_graph.py` and `test_migrations.py`.
 - **Sprint 23 — Cross-source context graph and correlation**
   - Correlate issues, PRs, commits, and discussions; demonstrate end-to-end multi-source investigation query.
 - **Sprint 24 — Security hardening, audit logging and secret protection**

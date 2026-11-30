@@ -3,6 +3,7 @@
 from kontexa.database.models.ai import AIModel, AIProvider, AIUsage
 from kontexa.database.models.approvals import Approval
 from kontexa.database.models.audit import AuditLog
+from kontexa.database.models.context_graph import ContextEdge, ContextNode
 from kontexa.database.models.conversations import Conversation
 from kontexa.database.models.documents import Document, DocumentChunk, DocumentVersion
 from kontexa.database.models.integrations import Integration
@@ -23,6 +24,8 @@ __all__ = [
     "AgentRun",
     "Approval",
     "AuditLog",
+    "ContextEdge",
+    "ContextNode",
     "Conversation",
     "Document",
     "DocumentChunk",
