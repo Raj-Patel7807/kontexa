@@ -75,9 +75,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Provider registry, capability declarations, OAuth web flow, AES-256-GCM token encryption at rest, GitHub App/OAuth adapter, remote repository discovery, project linking, disconnect/revocation, HMAC-SHA256 webhook verification, audit logging, and Next.js connector management UI.
 - **Sprint 16 — Codebase parsing, symbol extraction and dependency graph** `[COMPLETED]`
   - Repository metadata sync, commit metadata, recursive file tree enumeration, ignore and binary rules, incremental sync using commit & blob SHAs, SyncJob status observability, provenance metadata storage, and Next.js repository sync monitoring.
-- **Sprint 17 — Codebase semantic search and repository Q&A** `[NEXT SPRINT]`
-  - Code chunking, embedding generation, code retrieval, repository Q&A with file and line range citations.
-- **Sprint 18 — Developer intelligence workflows**
+- **Sprint 17 — Codebase semantic search and repository Q&A** `[COMPLETED]`
+  - Language-aware Python AST parsing and regex fallback for multi-language symbol extraction, imports, and code-aware chunking with line number boundaries.
+  - Hybrid vector/lexical retrieval filtered for repository source documents with symbol name filtering.
+  - Commit-grounded codebase Q&A with exact line range citations (`[file.py:lines]`), anti-hallucination refusal, and dedicated Next.js Code Intelligence interface.
+- **Sprint 18 — Developer intelligence workflows** `[NEXT SPRINT]`
   - "Explain code", "Investigate bug", "Suggest tests", and "Review pull request" structured workflows.
 
 ### Phase 5: Safe Agent Execution & Sandboxed Tasks (Sprints 19–21)

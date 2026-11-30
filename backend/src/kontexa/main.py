@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from kontexa.ai.gateway import AIGateway
 from kontexa.api.ai import router as ai_router
 from kontexa.api.auth import router as auth_router
+from kontexa.api.code import router as code_router
 from kontexa.api.connectors import router as connectors_router
 from kontexa.api.connectors import webhook_router
 from kontexa.api.conversations import router as conversations_router
@@ -55,6 +56,16 @@ OPENAPI_TAGS = [
     {
         "name": "Connectors & Integrations",
         "description": "External repository connectors, OAuth management, and webhooks.",
+    },
+    {
+        "name": "Repositories & Sync",
+        "description": "Connected repository management, tree indexing, and sync status tracking.",
+    },
+    {
+        "name": "Code Intelligence & Search",
+        "description": (
+            "Language-aware symbol extraction, codebase retrieval, and commit-grounded Q&A."
+        ),
     },
     {
         "name": "AI Gateway",
@@ -161,6 +172,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(connectors_router)
     app.include_router(repositories_router, prefix=app_settings.api_v1_prefix)
     app.include_router(repositories_router)
+    app.include_router(code_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(code_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

@@ -16,6 +16,7 @@ from kontexa.database.models.users import User
 from kontexa.database.session import get_db
 from kontexa.schemas.workspaces import WorkspaceRole
 from kontexa.services.auth import AuthService
+from kontexa.services.code import CodeSearchService
 from kontexa.services.connectors import ConnectorService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
@@ -104,6 +105,16 @@ def get_repository_sync_service(
     return RepositorySyncService(
         db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings
     )
+
+
+def get_code_search_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CodeSearchService:
+    """Dependency provider for code intelligence and codebase search operations."""
+    return CodeSearchService(db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings)
 
 
 async def get_current_user_and_session(

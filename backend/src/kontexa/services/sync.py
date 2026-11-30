@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.ai.gateway import AIGateway
 from kontexa.ai.interfaces import EmbeddingRequest
+from kontexa.code.chunker import CodeAwareChunker, CodeChunk
+from kontexa.code.parser import parse_code_file
 from kontexa.connectors.base import ConnectorType, default_registry
 from kontexa.connectors.crypto import decrypt_token
 from kontexa.connectors.filters import is_path_indexable
@@ -44,6 +46,7 @@ class RepositorySyncService:
         self.ws_service = ws_service
         self.ai_gateway = ai_gateway or AIGateway()
         self.chunker = chunker or SlidingWindowChunker(target_tokens=400, overlap_tokens=40)
+        self.code_chunker = CodeAwareChunker(target_lines=40, overlap_lines=8)
         self.settings = settings or default_settings
 
         # Ensure GitHub connector is registered in registry
@@ -283,10 +286,12 @@ class RepositorySyncService:
                 )
 
                 normalized = normalize_text_content(blob_content.content)
-                chunks = self.chunker.chunk_text(normalized)
+                code_chunks: list[CodeChunk] = self.code_chunker.chunk_file(
+                    path=entry.path, code=normalized
+                )
 
                 # Generate vector embeddings for chunks
-                chunk_texts = [c.content for c in chunks]
+                chunk_texts = [c.content for c in code_chunks]
                 embeddings: list[list[float]] = []
                 if chunk_texts:
                     try:
@@ -298,6 +303,9 @@ class RepositorySyncService:
                         logger.warning(
                             "Embeddings generation warning for %s: %s", entry.path, emb_err
                         )
+
+                # Parse file-level symbols for metadata
+                parsed_meta = parse_code_file(entry.path, normalized)
 
                 # Persist as Document record with provenance metadata
                 doc_title = f"{repository.name}/{entry.path}"
@@ -311,6 +319,9 @@ class RepositorySyncService:
                     "commit_sha": commit_meta.sha,
                     "blob_sha": entry.sha,
                     "size_bytes": blob_content.size_bytes,
+                    "language": parsed_meta.language,
+                    "symbols": [s.name for s in parsed_meta.symbols],
+                    "imports": parsed_meta.imports,
                     "indexed_at": datetime.now(UTC).isoformat(),
                 }
 
@@ -341,13 +352,17 @@ class RepositorySyncService:
                 self.db.add(version)
                 await self.db.flush()
 
-                # Add chunks
-                for i, c in enumerate(chunks):
+                # Add chunks with exact line range headers
+                for i, c in enumerate(code_chunks):
                     emb = embeddings[i] if i < len(embeddings) else None
+                    # Embed line range annotation into content header for unambiguous retrieval
+                    annotated_content = (
+                        f"// File: {entry.path} (Lines {c.line_start}-{c.line_end})\n{c.content}"
+                    )
                     chunk_rec = DocumentChunk(
                         document_version_id=version.id,
                         chunk_index=c.chunk_index,
-                        content=c.content,
+                        content=annotated_content,
                         embedding=emb,
                     )
                     self.db.add(chunk_rec)
