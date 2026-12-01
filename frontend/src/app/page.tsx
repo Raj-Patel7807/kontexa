@@ -1,369 +1,302 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
+import { useState } from "react";
 
 export default function Home() {
-    const [copied, setCopied] = useState(false);
-    const [activeTab, setActiveTab] = useState<
-        "features" | "architecture" | "deployment"
-    >("features");
+  const [activePreview, setActivePreview] = useState<
+    "workspace" | "graph" | "tasks"
+  >("workspace");
 
-    const cloneCommand =
-        "git clone https://github.com/your-username/kontexa.git";
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-50 border-b border-zinc-800/80 bg-[#09090b]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-indigo-600 font-mono text-xs font-semibold text-white">
+              K
+            </span>
+            <span className="text-sm font-semibold tracking-tight text-white">
+              Kontexa
+            </span>
+          </Link>
 
-    const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(cloneCommand);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        } catch {
-            // Fallback if clipboard API is restricted
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        }
-    };
+          <nav
+            aria-label="Primary"
+            className="hidden md:flex items-center gap-6 text-xs font-medium text-zinc-400"
+          >
+            <a href="#capabilities" className="hover:text-zinc-100 transition-colors">
+              Capabilities
+            </a>
+            <a href="#how-it-works" className="hover:text-zinc-100 transition-colors">
+              Workflow
+            </a>
+            <a href="#integrations" className="hover:text-zinc-100 transition-colors">
+              Integrations
+            </a>
+            <a href="#security" className="hover:text-zinc-100 transition-colors">
+              Security
+            </a>
+          </nav>
 
-    return (
-        <div className="relative min-h-screen bg-slate-950 font-sans text-slate-100 selection:bg-indigo-500/30 selection:text-indigo-200">
-            {/* Background ambient lighting */}
-            <div
-                className="pointer-events-none fixed inset-0 overflow-hidden"
-                aria-hidden="true"
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/login"
+              className="px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors"
             >
-                <div className="absolute -top-40 left-1/2 h-[600px] w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-indigo-600/15 via-purple-600/10 to-transparent blur-3xl" />
-                <div className="absolute bottom-10 right-10 h-[500px] w-[600px] rounded-full bg-violet-600/10 blur-3xl" />
+              Sign in
+            </Link>
+            <Link
+              href="/register"
+              className="rounded-md bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-950 hover:bg-zinc-200 transition-colors"
+            >
+              Get started
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        {/* Hero */}
+        <section className="mx-auto max-w-6xl px-6 pt-20 pb-16">
+          <div className="max-w-3xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/70 px-3 py-1 text-[11px] font-medium text-zinc-400 mb-6">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Engineering Context · Hybrid RAG · Gated Draft PRs
+            </div>
+            <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight text-white leading-[1.1]">
+              One engineering workspace for code, docs, and decisions.
+            </h1>
+            <p className="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-2xl">
+              Kontexa connects your GitHub repositories, Linear issues, and internal
+              documentation into a grounded workspace. Investigate bugs, plan bounded
+              changes, and open human-approved draft pull requests.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link
+                href="/register"
+                className="rounded-md bg-indigo-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-indigo-500 transition-colors"
+              >
+                Create workspace
+              </Link>
+              <Link
+                href="/login"
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
+              >
+                Open console
+              </Link>
+            </div>
+          </div>
+
+          {/* Interactive Product Preview */}
+          <div className="mt-14 rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/60 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActivePreview("workspace")}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                    activePreview === "workspace"
+                      ? "bg-zinc-800 text-white"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  Code Intelligence
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePreview("graph")}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                    activePreview === "graph"
+                      ? "bg-zinc-800 text-white"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  Context Graph
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePreview("tasks")}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                    activePreview === "tasks"
+                      ? "bg-zinc-800 text-white"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  Gated Draft PR
+                </button>
+              </div>
+              <span className="hidden sm:inline font-mono text-[11px] text-zinc-500">
+                workspace: core-platform
+              </span>
             </div>
 
-            {/* Header */}
-            <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-sm font-bold text-white shadow-lg shadow-indigo-500/25">
-                            K
-                        </div>
-                        <div>
-                            <span className="text-base font-bold tracking-tight text-white">
-                                Kontexa
-                            </span>
-                            <span className="ml-2 rounded-full bg-indigo-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-indigo-400 border border-indigo-500/20">
-                                v0.1.0
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* Navigation Links */}
-                    <div className="flex items-center gap-3">
-                        <Link
-                            href="/chat"
-                            className="hidden sm:inline-flex px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-900 rounded-lg transition-colors"
-                        >
-                            Chat
-                        </Link>
-                        <Link
-                            href="/login"
-                            className="px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-900 rounded-lg transition-colors"
-                        >
-                            Sign In
-                        </Link>
-                        <Link
-                            href="/dashboard"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors"
-                        >
-                            <span>Workspace</span>
-                            <span className="text-[10px]">→</span>
-                        </Link>
-                    </div>
-                </div>
-            </header>
-
-            {/* Hero Section */}
-            <main className="relative z-10 mx-auto max-w-6xl px-6 pt-16 pb-24">
-                <div className="mx-auto max-w-3xl text-center">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/80 px-3.5 py-1 text-xs font-medium text-slate-300 shadow-inner backdrop-blur-sm">
-                        <span className="text-indigo-400">✦</span>
-                        <span>AI Workspace for Software Engineering</span>
-                    </div>
-
-                    <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-white sm:text-6xl sm:leading-tight">
-                        Intelligent Context for{" "}
-                        <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-sky-400 bg-clip-text text-transparent">
-                            Modern Codebases
-                        </span>
-                    </h1>
-
-                    <p className="mt-5 text-base text-slate-400 sm:text-lg leading-relaxed">
-                        Kontexa unifies code architecture, semantic search, and
-                        project knowledge into an intelligent developer
-                        workspace. Built for deep comprehension and
-                        high-velocity shipping.
+            <div className="p-6 font-mono text-xs">
+              {activePreview === "workspace" && (
+                <div className="space-y-4">
+                  <div className="text-zinc-400">
+                    <span className="text-indigo-400">query:</span> Where is session
+                    CSRF validation enforced?
+                  </div>
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 text-zinc-200 space-y-2">
+                    <p>
+                      Double-submit HMAC-SHA256 CSRF validation is enforced in{" "}
+                      <span className="text-indigo-300">
+                        backend/src/kontexa/api/deps.py:225-243
+                      </span>{" "}
+                      via <span className="text-emerald-400">require_csrf</span>.
                     </p>
-
-                    {/* Action CTAs */}
-                    <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                        <Link
-                            href="/dashboard"
-                            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:opacity-95 active:scale-[0.98] sm:w-auto cursor-pointer"
-                        >
-                            <span>Launch Workspace</span>
-                            <span className="font-mono text-xs opacity-75">
-                                →
-                            </span>
-                        </Link>
-
-                        <Link
-                            href="/chat"
-                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/60 px-6 py-3.5 text-sm font-semibold text-slate-200 backdrop-blur-sm transition-colors hover:border-slate-600 hover:bg-slate-800/60 sm:w-auto"
-                        >
-                            <span>Open AI Chat</span>
-                            <span className="text-xs text-indigo-400">⚡</span>
-                        </Link>
-
-                        <Link
-                            href="/register"
-                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-5 py-3.5 text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-900 sm:w-auto transition-colors"
-                        >
-                            <span>Create Account</span>
-                        </Link>
-                    </div>
-
-                    {/* Code pill */}
-                    <div className="mt-6 flex items-center justify-center">
-                        <div
-                            onClick={handleCopy}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                    handleCopy();
-                                }
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-3.5 py-1.5 font-mono text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 transition-colors"
-                        >
-                            <span className="text-indigo-400">$</span>
-                            <span>{cloneCommand}</span>
-                            <span className="ml-1 text-[10px] text-slate-500">
-                                {copied ? "copied!" : "click to copy"}
-                            </span>
-                        </div>
-                    </div>
+                    <p className="text-zinc-400 text-[11px]">
+                      Cited commit: a1b2c3d · Verified against indexed AST symbols
+                    </p>
+                  </div>
                 </div>
-
-                {/* Tab Selector */}
-                <div className="mt-16 flex justify-center">
-                    <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900/60 p-1 backdrop-blur-sm">
-                        {(
-                            [
-                                { id: "features", label: "Features" },
-                                { id: "architecture", label: "Architecture" },
-                                { id: "deployment", label: "Deployment Info" },
-                            ] as const
-                        ).map((tab) => (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                                    activeTab === tab.id
-                                        ? "bg-indigo-600 text-white shadow-sm"
-                                        : "text-slate-400 hover:text-slate-200"
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Dynamic Tab Content */}
-                <div className="mt-8">
-                    {activeTab === "features" && (
-                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-                            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-6 backdrop-blur-sm transition-all hover:border-slate-700">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-400 mb-4 text-xl">
-                                    ⚡
-                                </div>
-                                <h2 className="text-base font-bold text-white">
-                                    Context Graph & Retrieval
-                                </h2>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                                    Connect code symbols, AST definitions, and
-                                    commit histories into a unified context
-                                    graph for high-precision retrieval and
-                                    agentic reasoning.
-                                </p>
-                            </div>
-
-                            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-6 backdrop-blur-sm transition-all hover:border-slate-700">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-400 mb-4 text-xl">
-                                    🛡️
-                                </div>
-                                <h2 className="text-base font-bold text-white">
-                                    Modular Monolith
-                                </h2>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                                    Engineered with separation of concerns:
-                                    Next.js frontend, FastAPI backend,
-                                    PostgreSQL with pgvector for embeddings, and
-                                    Redis for caching.
-                                </p>
-                            </div>
-
-                            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-6 backdrop-blur-sm transition-all hover:border-slate-700">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-400 mb-4 text-xl">
-                                    🚀
-                                </div>
-                                <h2 className="text-base font-bold text-white">
-                                    Production Vercel Ready
-                                </h2>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                                    Optimized for instant zero-config Vercel
-                                    hosting. Zero external runtime blockers when
-                                    running frontend-only mode.
-                                </p>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === "architecture" && (
-                        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6 backdrop-blur-sm">
-                            <h2 className="text-base font-bold text-white mb-4">
-                                Repository Architecture Overview
-                            </h2>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-mono text-sm font-semibold text-indigo-400">
-                                            frontend/
-                                        </span>
-                                        <span className="text-xs text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                                            Active
-                                        </span>
-                                    </div>
-                                    <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                                        Next.js 16 App Router with Turbopack,
-                                        React 19, TypeScript, and Tailwind CSS
-                                        v4. Deploys natively to Vercel.
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-mono text-sm font-semibold text-violet-400">
-                                            backend/
-                                        </span>
-                                        <span className="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
-                                            Modular API
-                                        </span>
-                                    </div>
-                                    <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                                        FastAPI backend on Python 3.12+, managed
-                                        via uv with Ruff linting and pytest test
-                                        suites.
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-mono text-sm font-semibold text-sky-400">
-                                            infrastructure/
-                                        </span>
-                                        <span className="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
-                                            Docker & DB
-                                        </span>
-                                    </div>
-                                    <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                                        PostgreSQL schemas with pgvector
-                                        extensions, Redis cache configurations,
-                                        and production Dockerfiles.
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-mono text-sm font-semibold text-amber-400">
-                                            docs/
-                                        </span>
-                                        <span className="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded">
-                                            Specifications
-                                        </span>
-                                    </div>
-                                    <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-                                        Detailed architecture designs, roadmap
-                                        milestones, and engineering coding
-                                        guidelines.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === "deployment" && (
-                        <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-6 backdrop-blur-sm">
-                            <h2 className="text-base font-bold text-white mb-2">
-                                Vercel Deployment Status
-                            </h2>
-                            <p className="text-xs text-slate-400 mb-6">
-                                This frontend is built with static optimization
-                                and client hydration, ready to deploy via Vercel
-                                CLI or Git integration.
-                            </p>
-
-                            <div className="space-y-3 font-mono text-xs">
-                                <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-2.5">
-                                    <span className="text-slate-400">
-                                        Framework
-                                    </span>
-                                    <span className="text-slate-200">
-                                        Next.js 16.3.0
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-2.5">
-                                    <span className="text-slate-400">
-                                        Rendering Engine
-                                    </span>
-                                    <span className="text-slate-200">
-                                        Turbopack (Static prerender)
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-2.5">
-                                    <span className="text-slate-400">
-                                        Root Directory in Monorepo
-                                    </span>
-                                    <span className="text-indigo-400 font-semibold">
-                                        frontend
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-2.5">
-                                    <span className="text-slate-400">
-                                        CLI Deployment Command
-                                    </span>
-                                    <span className="text-emerald-400 font-semibold">
-                                        cd frontend &amp;&amp; npx vercel
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </main>
-
-            {/* Footer */}
-            <footer className="relative z-10 border-t border-slate-800/70 bg-slate-950/90 py-6 text-center text-xs text-slate-500">
-                <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 sm:flex-row">
-                    <span>
-                        &copy; {new Date().getFullYear()} Kontexa. All rights
-                        reserved.
+              )}
+              {activePreview === "graph" && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+                    <span className="text-amber-300">linear:ENG-101</span>
+                    <span className="text-zinc-400">
+                      &lt;-- RESOLVES (98% confidence) --
                     </span>
-                    <div className="flex gap-4">
-                        <span className="text-slate-400">Next.js 16</span>
-                        <span>·</span>
-                        <span className="text-slate-400">Tailwind CSS v4</span>
-                        <span>·</span>
-                        <span className="text-slate-400">Vercel Ready</span>
-                    </div>
+                    <span className="text-indigo-300">github:org/core#42</span>
+                  </div>
+                  <p className="text-zinc-400 text-[11px]">
+                    Matched on head branch slug kontexa/task-auth-timing-leak
+                  </p>
                 </div>
-            </footer>
+              )}
+              {activePreview === "tasks" && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-zinc-300">
+                    <span>Plan Hash: 8f9c2a...e41b</span>
+                    <span className="rounded bg-emerald-950 px-2 py-0.5 text-emerald-400 border border-emerald-800/60">
+                      Sandbox Tests Passed
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3 text-zinc-300">
+                    - hmac.compare_digest enforced · Draft PR #42 ready for human review · Auto-merge disabled
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Capabilities */}
+        <section id="capabilities" className="border-t border-zinc-800/80 py-16">
+          <div className="mx-auto max-w-6xl px-6">
+            <h2 className="text-xl font-semibold text-white">
+              Built for real engineering workflows
+            </h2>
+            <p className="mt-2 text-sm text-zinc-400 max-w-xl">
+              Every module is grounded in your repository, issues, and documentation—never
+              generic chat wrappers.
+            </p>
+            <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  title: "Repository Intelligence",
+                  body: "AST-aware symbol indexing, hybrid vector + lexical search, and commit-grounded answers with exact file and line citations.",
+                },
+                {
+                  title: "Cross-Tool Context Graph",
+                  body: "Connect GitHub pull requests and commits with Linear issues through explainable semantic relationships.",
+                },
+                {
+                  title: "Human-Gated Execution",
+                  body: "Plans bind to an immutable SHA-256 plan hash, execute in isolated sandboxes, and open Draft PRs only after explicit approval.",
+                },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-5"
+                >
+                  <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                  <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
+                    {item.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section id="how-it-works" className="border-t border-zinc-800/80 py-16">
+          <div className="mx-auto max-w-6xl px-6">
+            <h2 className="text-xl font-semibold text-white">How Kontexa works</h2>
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-4 gap-5">
+              {[
+                { step: "01", title: "Connect", desc: "Link GitHub repositories, Linear issues, and upload internal docs." },
+                { step: "02", title: "Index", desc: "Parse AST symbols, chunk documents, and build the context graph." },
+                { step: "03", title: "Investigate", desc: "Ask grounded questions or run structured bug & diff workflows." },
+                { step: "04", title: "Approve & Ship", desc: "Review diffs and test results, then open a gated Draft PR." },
+              ].map((s) => (
+                <div key={s.step} className="border-l border-zinc-800 pl-4">
+                  <span className="font-mono text-xs text-indigo-400">{s.step}</span>
+                  <h3 className="mt-1 text-sm font-semibold text-white">{s.title}</h3>
+                  <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{s.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Integrations & Security */}
+        <section id="integrations" className="border-t border-zinc-800/80 py-16">
+          <div className="mx-auto max-w-6xl px-6 grid grid-cols-1 md:grid-cols-2 gap-10">
+            <div>
+              <h2 className="text-xl font-semibold text-white">Integrations</h2>
+              <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
+                OAuth 2.0 &amp; PKCE connections with least-privilege scopes and AES-256-GCM
+                encrypted token storage at rest.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {["GitHub Repositories", "GitHub Draft PRs", "Linear Issues", "Markdown & PDF Docs"].map(
+                  (tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300"
+                    >
+                      {tag}
+                    </span>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div id="security">
+              <h2 className="text-xl font-semibold text-white">Security &amp; Privacy</h2>
+              <ul className="mt-3 space-y-2 text-xs text-zinc-400">
+                <li>• Strict multi-tenant workspace isolation on every query</li>
+                <li>• Untrusted data delimiters preventing prompt injection</li>
+                <li>• Secret redaction in logs, SSRF guards, and rate limiting</li>
+                <li>• Workspace data export and purge governance endpoints</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-zinc-800/80 py-10">
+        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 px-6 text-xs text-zinc-500">
+          <span>Kontexa · AI Software Engineering Workspace</span>
+          <div className="flex items-center gap-5">
+            <Link href="/login" className="hover:text-zinc-300">
+              Sign in
+            </Link>
+            <Link href="/register" className="hover:text-zinc-300">
+              Register
+            </Link>
+            <Link href="/dashboard" className="hover:text-zinc-300">
+              Dashboard
+            </Link>
+          </div>
         </div>
-    );
+      </footer>
+    </div>
+  );
 }
