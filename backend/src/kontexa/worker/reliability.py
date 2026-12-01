@@ -53,27 +53,30 @@ async def handle_job_failure(
 
     Returns the resulting job status ('pending' for retry or 'dead_letter').
     """
-    job.retries = (getattr(job, "retries", 0) or 0) + 1
+    meta = dict(job.metadata_ or {})
+    retries = int(meta.get("retries", 0)) + 1
+    meta["retries"] = retries
+    job.metadata_ = meta
     # Truncate error message to avoid storing large raw payloads
     job.error_message = error_message[:500]
     job.updated_at = datetime.now(UTC)
 
-    if job.retries >= max_attempts:
+    if retries >= max_attempts:
         job.status = "dead_letter"
         metrics_registry.inc("jobs_processed_total", {"status": "dead_letter"})
         logger.error(
             "Job %s moved to dead_letter after %d attempts",
             job.id,
-            job.retries,
+            retries,
         )
     else:
         job.status = "pending"
-        delay = compute_backoff_seconds(job.retries)
+        delay = compute_backoff_seconds(retries)
         metrics_registry.inc("jobs_processed_total", {"status": "retry_scheduled"})
         logger.warning(
             "Job %s failed (attempt %d/%d); scheduled retry in %.2fs",
             job.id,
-            job.retries,
+            retries,
             max_attempts,
             delay,
         )

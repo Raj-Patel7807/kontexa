@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from kontexa.ai.gateway import AIGateway
 from kontexa.connectors.base import ConnectorType, default_registry
 from kontexa.connectors.crypto import decrypt_token
+from kontexa.connectors.linear import LinearConnector
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
 from kontexa.core.exceptions import ResourceNotFoundError
@@ -239,6 +240,8 @@ class ContextGraphService:
 
         # 1. Fetch Linear issues via connector
         linear_conn = default_registry.get(ConnectorType.LINEAR)
+        if not isinstance(linear_conn, LinearConnector):
+            raise ResourceNotFoundError("Linear connector is not properly registered.")
         token = await self._get_provider_token(workspace_id, ConnectorType.LINEAR)
         issues = await linear_conn.list_issues(token)
 
@@ -428,7 +431,7 @@ class ContextGraphService:
             )
 
         # 3. Fetch connected edges
-        correlated_edges = []
+        correlated_edges: list[ContextEdge] = []
         if node_ids:
             stmt_edges = (
                 select(ContextEdge)
@@ -445,7 +448,7 @@ class ContextGraphService:
                 )
             )
             edge_res = await self.db.execute(stmt_edges)
-            correlated_edges = edge_res.scalars().all()
+            correlated_edges = list(edge_res.scalars().all())
 
         # 4. Formulate grounded response
         is_grounded = len(citations) > 0

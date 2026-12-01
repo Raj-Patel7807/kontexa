@@ -76,11 +76,11 @@ class TestJobReliability:
 
         status1 = await handle_job_failure(db, job, "transient timeout", max_attempts=2)
         assert status1 == "pending"
-        assert job.retries == 1
+        assert (job.metadata_ or {}).get("retries") == 1
 
         status2 = await handle_job_failure(db, job, "persistent failure", max_attempts=2)
         assert status2 == "dead_letter"
-        assert job.retries == 2
+        assert (job.metadata_ or {}).get("retries") == 2
         assert job.error_message == "persistent failure"
 
     @pytest.mark.asyncio

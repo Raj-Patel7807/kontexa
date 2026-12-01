@@ -159,7 +159,7 @@ class BaseAIProvider(ABC):
         ...
 
     @abstractmethod
-    async def stream_chat(self, request: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
+    def stream_chat(self, request: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
         """Stream incremental token chunks from the provider."""
         ...
 

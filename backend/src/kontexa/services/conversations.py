@@ -297,7 +297,11 @@ class ConversationService:
             workspace = await self.ws_service.get_workspace(
                 workspace_id=workspace_id, user_id=user_id
             )
-            workspace_name = workspace.name
+            workspace_name = (
+                workspace["name"]
+                if isinstance(workspace, dict)
+                else getattr(workspace, "name", "Workspace")
+            )
             if conversation.project_id:
                 project = await self.ws_service.get_project(
                     workspace_id=workspace_id,
@@ -498,7 +502,11 @@ class ConversationService:
             workspace = await self.ws_service.get_workspace(
                 workspace_id=workspace_id, user_id=user_id
             )
-            workspace_name = workspace.name
+            workspace_name = (
+                workspace["name"]
+                if isinstance(workspace, dict)
+                else getattr(workspace, "name", "Workspace")
+            )
             if conversation.project_id:
                 project = await self.ws_service.get_project(
                     workspace_id=workspace_id,

@@ -117,10 +117,9 @@ def get_code_search_service(
     db: Annotated[AsyncSession, Depends(get_db)],
     ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
     ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-    settings: Annotated[Settings, Depends(get_settings)],
 ) -> CodeSearchService:
     """Dependency provider for code intelligence and codebase search operations."""
-    return CodeSearchService(db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings)
+    return CodeSearchService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
 
 
 def get_developer_workflow_service(

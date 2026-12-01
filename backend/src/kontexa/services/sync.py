@@ -221,7 +221,10 @@ class RepositorySyncService:
                 )
                 sync_job.status = "completed"
                 sync_job.ended_at = datetime.now(UTC)
-                sync_job.metadata_["message"] = "Repository up to date; zero changes detected."
+                sync_job.metadata_ = {
+                    **(sync_job.metadata_ or {}),
+                    "message": "Repository up to date; zero changes detected.",
+                }
                 repository.status = "indexed"
                 repository.last_synced_at = datetime.now(UTC)
                 await self.db.flush()
@@ -386,13 +389,12 @@ class RepositorySyncService:
             sync_job.status = "completed"
             sync_job.ended_at = datetime.now(UTC)
             sync_job.records_processed = indexed_files_count
-            sync_job.metadata_.update(
-                {
-                    "commit_sha": commit_meta.sha,
-                    "indexed_files": indexed_files_count,
-                    "total_eligible_files": len(indexable_entries),
-                }
-            )
+            sync_job.metadata_ = {
+                **(sync_job.metadata_ or {}),
+                "commit_sha": commit_meta.sha,
+                "indexed_files": indexed_files_count,
+                "total_eligible_files": len(indexable_entries),
+            }
 
             # Record audit
             self.db.add(

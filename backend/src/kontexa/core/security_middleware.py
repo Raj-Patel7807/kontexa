@@ -7,15 +7,14 @@ from collections.abc import Awaitable, Callable
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Attach standard HTTP security headers to every outbound API response."""
 
-    def __init__(
-        self, app: Callable[..., Awaitable[Response]], app_env: str = "development"
-    ) -> None:
-        super().__init__(app)  # type: ignore[arg-type]
+    def __init__(self, app: ASGIApp, app_env: str = "development") -> None:
+        super().__init__(app)
         self.app_env = app_env
 
     async def dispatch(
@@ -41,13 +40,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app: Callable[..., Awaitable[Response]],
+        app: ASGIApp,
         default_limit: int = 120,
         auth_limit: int = 20,
         window_seconds: int = 60,
         enabled: bool = True,
     ) -> None:
-        super().__init__(app)  # type: ignore[arg-type]
+        super().__init__(app)
         self.default_limit = default_limit
         self.auth_limit = auth_limit
         self.window_seconds = window_seconds

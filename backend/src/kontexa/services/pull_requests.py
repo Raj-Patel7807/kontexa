@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kontexa.connectors.crypto import decrypt_token
 from kontexa.connectors.github import GitHubConnector
 from kontexa.core.config import Settings
+from kontexa.core.config import settings as default_settings
 from kontexa.core.exceptions import (
     PermissionDeniedError,
     ResourceNotFoundError,
@@ -58,7 +59,7 @@ class GitHubPullRequestService:
         self.db = db
         self.ws_service = ws_service
         self.task_service = task_service
-        self.settings = settings or Settings()
+        self.settings = settings or default_settings
         self.github_connector = GitHubConnector(settings=self.settings)
 
     async def get_pr_review_summary(
