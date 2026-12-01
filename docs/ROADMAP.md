@@ -117,8 +117,10 @@ To avoid building shallow integrations that provide little engineering value, co
   - Added separate `GET /worker/health` probe for background worker dependency readiness.
   - Implemented `compute_backoff_seconds`, `JobConcurrencyLimiter`, `handle_job_failure` (retry/dead-letter), and `recover_stuck_jobs`.
   - Documented operational procedures in `docs/RUNBOOK.md` and verified in `test_observability_reliability.py`.
-- **Sprint 25 — Performance, caching and observability**
-  - Redis query caching, Prometheus metrics, OpenTelemetry tracing, structured error monitoring.
+- **Sprint 25 — UX completion, accessibility and performance** `[COMPLETED]`
+  - Added skip-to-content keyboard link, ARIA attributes, and `#main-content` landmark in `AppShell`.
+  - Documented UX, accessibility, and performance standards in `docs/FRONTEND_UX.md`.
+  - Verified full Next.js production build, ESLint, and TypeScript typecheck.
 
 ### Phase 7: Deployment & Release Verification (Sprints 26–28)
 - **Sprint 26 — Production deployment and infrastructure runbooks**

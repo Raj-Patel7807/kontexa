@@ -137,6 +137,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-950 text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Mobile Top Header */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800">
         <Link href="/dashboard" className="text-base font-bold text-white flex items-center gap-2">
@@ -147,6 +153,7 @@ export function AppShell({
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
           aria-label="Toggle navigation"
+          aria-expanded={mobileMenuOpen}
         >
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={mobileMenuOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"} />
@@ -266,7 +273,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content Pane */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <main id="main-content" className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {children}
       </main>
     </div>
