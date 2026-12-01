@@ -209,7 +209,38 @@ def test_valid_production_settings_pass() -> None:
         database_ssl_mode="require",
         database_url="postgresql+asyncpg://user:pass@db.example.com:5432/db",
         cors_origins=["https://app.kontexa.ai"],
+        csrf_secret="prod-secure-csrf-secret-value-123456",
+        connector_encryption_key="prod-secure-encryption-key-32bytes!",
     )
     assert s.app_env == "production"
     assert s.debug is False
     assert s.database_ssl_mode == "require"
+
+
+def test_production_rejects_dev_default_secrets() -> None:
+    """Verify production environment rejects default dev CSRF and encryption keys."""
+    import pytest
+
+    with pytest.raises(ValueError, match="CSRF_SECRET"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            debug=False,
+            database_ssl_mode="require",
+            database_url="postgresql+asyncpg://user:pass@remote.db:5432/prod?ssl=require",
+            cors_origins=["https://app.kontexa.app"],
+            csrf_secret="dev-csrf-secret-change-in-production-kontexa-secure",
+            connector_encryption_key="prod-secure-encryption-key-32bytes!",
+        )
+
+    with pytest.raises(ValueError, match="CONNECTOR_ENCRYPTION_KEY"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            debug=False,
+            database_ssl_mode="require",
+            database_url="postgresql+asyncpg://user:pass@remote.db:5432/prod?ssl=require",
+            cors_origins=["https://app.kontexa.app"],
+            csrf_secret="prod-secure-csrf-secret-value-123456",
+            connector_encryption_key="kontexa-dev-connector-encryption-key-32b!",
+        )
