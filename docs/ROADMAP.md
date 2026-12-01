@@ -130,5 +130,5 @@ To avoid building shallow integrations that provide little engineering value, co
 - **Sprint 27 — End-to-end verification, smoke tests and penetration testing** `[COMPLETED]`
   - Added E2E API surface, concurrent load burst, and failure-mode tests in `test_e2e_load_failure.py`.
   - Documented measured limits and failure behavior in `docs/VALIDATION_REPORT.md`.
-- **Sprint 28 — Release documentation, demo environment and launch readiness**
-  - User documentation, interactive demo datasets, release notes, and final launch checklist.
+- **Sprint 28 — Release documentation, demo environment and launch readiness** `[COMPLETED]`
+  - Created `docs/TECHNICAL_GUIDE.md`, `CHANGELOG.md`, and `docs/RELEASE_CHECKLIST.md` with synthetic demo script, known limitations, and release verification.
