@@ -123,8 +123,10 @@ To avoid building shallow integrations that provide little engineering value, co
   - Verified full Next.js production build, ESLint, and TypeScript typecheck.
 
 ### Phase 7: Deployment & Release Verification (Sprints 26–28)
-- **Sprint 26 — Production deployment and infrastructure runbooks**
-  - Staging deployment (Render / Vercel / Aiven), automated migrations, deployment runbooks.
+- **Sprint 26 — Production deployment and infrastructure runbooks** `[COMPLETED]`
+  - Added `render.yaml` Blueprint for `kontexa-api` (with `preDeployCommand: uv run alembic upgrade head` and `/ready` health check) and `kontexa-worker`.
+  - Added `frontend/vercel.json` with Next.js framework config and security headers.
+  - Documented Aiven PostgreSQL (`pgvector`, TLS, backups), environment isolation, CORS, and OAuth callbacks in `docs/DEPLOYMENT.md`.
 - **Sprint 27 — End-to-end verification, smoke tests and penetration testing**
   - Full E2E test suite, cross-tenant penetration tests, security audit, performance load tests.
 - **Sprint 28 — Release documentation, demo environment and launch readiness**
