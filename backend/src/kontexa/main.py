@@ -17,6 +17,7 @@ from kontexa.api.context_graph import router as context_graph_router
 from kontexa.api.conversations import router as conversations_router
 from kontexa.api.health import router as health_router
 from kontexa.api.knowledge import router as knowledge_router
+from kontexa.api.privacy import router as privacy_router
 from kontexa.api.pull_requests import router as pull_requests_router
 from kontexa.api.rag import router as rag_router
 from kontexa.api.repositories import router as repositories_router
@@ -28,6 +29,7 @@ from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
 from kontexa.core.exceptions import register_exception_handlers
 from kontexa.core.logging import RequestIdMiddleware, configure_logging
+from kontexa.core.security_middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from kontexa.database.redis import close_redis_connection
 from kontexa.database.session import close_database_engine
 
@@ -180,6 +182,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     # Register Request ID and transaction logging middleware
     app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, app_env=app_settings.app_env)
+    app.add_middleware(
+        RateLimitMiddleware,
+        enabled=app_settings.app_env != "test",
+    )
 
     # Register Cross-Origin Resource Sharing (CORS) middleware
     app.add_middleware(
@@ -223,6 +230,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(pull_requests_router)
     app.include_router(context_graph_router, prefix=app_settings.api_v1_prefix)
     app.include_router(context_graph_router)
+    app.include_router(privacy_router, prefix=app_settings.api_v1_prefix)
+    app.include_router(privacy_router)
     app.include_router(webhook_router, prefix=app_settings.api_v1_prefix)
     app.include_router(webhook_router)
     app.include_router(ai_router, prefix=app_settings.api_v1_prefix)

@@ -107,8 +107,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Implemented cross-source contextual inquiry citing both GitHub and Linear sources with workspace tenant scoping and access control.
   - Built interactive Next.js Context Graph dashboard and search bar.
   - Covered in `test_context_graph.py` and `test_migrations.py`.
-- **Sprint 23 — Cross-source context graph and correlation**
-  - Correlate issues, PRs, commits, and discussions; demonstrate end-to-end multi-source investigation query.
+- **Sprint 23 — Security, privacy and threat-model hardening** `[COMPLETED]`
+  - Completed threat-model review with owners and mitigations in `docs/SECURITY.md`.
+  - Added `SecretRedactionFilter`, `SecurityHeadersMiddleware`, `RateLimitMiddleware`, and `validate_external_url` SSRF guard.
+  - Implemented RBAC-gated workspace data export (`GET /privacy/export`) and purge (`DELETE /privacy/purge`) endpoints.
+  - Added automated security hardening tests in `test_security_hardening.py`.
 - **Sprint 24 — Security hardening, audit logging and secret protection**
   - Audit event emitter, token encryption at rest, prompt injection defense hardening, rate limiting.
 - **Sprint 25 — Performance, caching and observability**

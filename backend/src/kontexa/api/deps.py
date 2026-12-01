@@ -21,6 +21,7 @@ from kontexa.services.connectors import ConnectorService
 from kontexa.services.context_graph import ContextGraphService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
+from kontexa.services.privacy import PrivacyService
 from kontexa.services.pull_requests import GitHubPullRequestService
 from kontexa.services.rag import RAGService
 from kontexa.services.sync import RepositorySyncService
@@ -190,6 +191,14 @@ def get_context_graph_service(
         ai_gateway=ai_gateway,
         settings=settings,
     )
+
+
+def get_privacy_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
+) -> PrivacyService:
+    """Dependency provider for workspace data export and deletion policy service."""
+    return PrivacyService(db=db, ws_service=ws_service)
 
 
 async def get_current_user_and_session(

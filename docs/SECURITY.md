@@ -6,14 +6,18 @@ Security is an essential requirement for Kontexa. Because the platform connects 
 
 ## 1. Threat Model & Key Attack Vectors
 
-| Attack Vector | Threat Scenario | Mitigation Strategy |
-| :--- | :--- | :--- |
-| **Cross-Tenant Data Leakage** | Tenant A queries API with Tenant B's workspace or project ID (IDOR). | Strict backend membership checks on every query (`workspace_id` scoping); automated cross-tenant rejection tests. |
-| **Credential / Token Exposure** | GitHub OAuth tokens, LLM API keys, or DB credentials leak in logs, client bundles, or commits. | Credentials kept strictly server-side; zero `NEXT_PUBLIC_` secrets; token encryption at rest using AES-256-GCM; structured log redaction. |
-| **Prompt Injection** | Malicious content in repository files, issues, or emails overrides agent instructions. | Retrieved text treated as untrusted data; isolated system prompt boundaries; write actions default to disabled without explicit human approval. |
-| **SQL Injection** | Attacker injects malicious SQL via user inputs or search queries. | 100% parameterized queries via SQLAlchemy 2.0 ORM; zero raw SQL string concatenation. |
-| **Arbitrary Code Execution** | Agent task execution escapes sandbox and compromises host system. | Containerized, resource-limited execution sandboxes; no root access; restricted network egress; path traversal validation. |
-| **Unauthorized Write Actions** | Agent executes hallucinated or unintended modifications (merges, deletes). | Immutable plan hash generation; explicit human-in-the-loop confirmation required for all write operations. |
+| Attack Vector | Threat Scenario | Mitigation Strategy | Owner | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **Cross-Tenant Data Leakage** | Tenant A queries API with Tenant B's workspace or project ID (IDOR). | Strict backend membership checks on every query (`workspace_id` scoping); automated cross-tenant rejection tests. | Backend | Mitigated |
+| **Credential / Token Exposure** | GitHub/Linear OAuth tokens, LLM API keys, or DB credentials leak in logs, client bundles, or commits. | Credentials kept strictly server-side; AES-256-GCM encryption at rest; `SecretRedactionFilter` scrubbing logs; Gitleaks CI scan. | Security | Mitigated |
+| **Prompt Injection** | Malicious content in repository files, issues, or emails overrides agent instructions. | Retrieved text treated as untrusted data; isolated system prompt boundaries; write actions require explicit human approval. | AI/Agent | Mitigated |
+| **SQL Injection** | Attacker injects malicious SQL via user inputs or search queries. | 100% parameterized queries via SQLAlchemy 2.0 ORM; zero raw SQL string concatenation. | Backend | Mitigated |
+| **SSRF** | Attacker supplies internal/metadata URLs (`169.254.169.254`, `127.0.0.1`, `file://`). | `validate_external_url` blocks non-HTTP(S) schemes, loopback, link-local, and private RFC1918/4193 IP ranges. | Backend | Mitigated |
+| **Arbitrary Code Execution & Sandbox Escape** | Agent task execution escapes sandbox and compromises host system. | Isolated ephemeral workspace runner with path traversal guards, blocked sensitive patterns (`.env`, `id_rsa`), and resource limits. | Agent | Mitigated |
+| **XSS & Clickjacking** | Malicious script injection or framing of application pages. | `SecurityHeadersMiddleware` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `HSTS`). | Platform | Mitigated |
+| **CSRF** | Cross-site forged state-modifying requests. | Double-submit HMAC-SHA256 `X-CSRF-Token` validation on all mutating cookie-authenticated endpoints. | Backend | Mitigated |
+| **Brute Force / DoS** | Excessive requests to `/auth/*` or API endpoints. | `RateLimitMiddleware` sliding-window per-IP rate limiting returning `429 Too Many Requests` with `Retry-After`. | Platform | Mitigated |
+| **Unauthorized Write Actions** | Agent executes hallucinated or unintended modifications (merges, deletes). | Immutable `plan_hash` binding; explicit human-in-the-loop confirmation; auto-merge strictly prohibited. | Agent | Mitigated |
 
 ---
 
@@ -67,3 +71,14 @@ All content fetched from external sources (code files, commit messages, PR revie
 - Execution is locked until the developer submits an approval token matching the exact `plan_hash`.
 - Any mutation of the plan invalidates the approval token.
 - Automatic merging of pull requests is strictly prohibited.
+
+---
+
+## 6. Data Retention, Export & Deletion Policy
+
+- **Workspace Data Export** (`GET /workspaces/{workspace_id}/privacy/export`):
+  - Restricted to `WorkspaceRole.ADMIN` or higher.
+  - Exports workspace metadata, projects, repositories, integration types (with encrypted tokens/secrets stripped), and audit logs.
+- **Workspace Purge / Deletion** (`DELETE /workspaces/{workspace_id}/privacy/purge`):
+  - Restricted to `WorkspaceRole.OWNER`.
+  - Soft-deletes the workspace, projects, and repositories, disables all integrations, wipes `Integration.config` encrypted token payloads, and records an immutable `workspace.privacy.purged` audit log entry.

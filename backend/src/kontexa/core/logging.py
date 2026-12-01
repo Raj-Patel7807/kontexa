@@ -1,6 +1,7 @@
 """Structured logging configuration and Request ID context tracking for Kontexa."""
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -13,6 +14,49 @@ from starlette.responses import Response
 # Context variable holding the active request correlation ID across async tasks
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 
+# Compiled patterns for redacting secrets and sensitive tokens from log output
+_SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{10,}\b"), r"\1_[REDACTED]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{10,}\b"), "github_pat_[REDACTED]"),
+    (re.compile(r"\blin_(?:api|oauth)_[A-Za-z0-9_\-]{6,}\b"), "lin_[REDACTED]"),
+    (re.compile(r"\bsk-[A-Za-z0-9]{16,}\b"), "sk-[REDACTED]"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AKIA[REDACTED]"),
+    (
+        re.compile(
+            r'(["\']?(?:password|secret|token|api_key|access_token|refresh_token)["\']?\s*[:=]\s*["\']?)[^"\'\s,}]+',
+            re.IGNORECASE,
+        ),
+        r"\1[REDACTED]",
+    ),
+]
+
+
+def redact_secrets(text: str) -> str:
+    """Scrub known credential, token, and secret patterns from a string."""
+    for pattern, replacement in _SECRET_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+class SecretRedactionFilter(logging.Filter):
+    """Logging filter that redacts secrets and tokens from log messages and args."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_secrets(record.msg)
+        if record.args:
+            if isinstance(record.args, dict):
+                record.args = {
+                    k: redact_secrets(v) if isinstance(v, str) else v
+                    for k, v in record.args.items()
+                }
+            elif isinstance(record.args, tuple):
+                record.args = tuple(
+                    redact_secrets(a) if isinstance(a, str) else a for a in record.args
+                )
+        return True
+
 
 class RequestIdFilter(logging.Filter):
     """Logging filter that injects the current request correlation ID into log records."""
@@ -23,9 +67,10 @@ class RequestIdFilter(logging.Filter):
 
 
 def configure_logging(log_level: str = "INFO") -> None:
-    """Configure application-wide logging with request ID injection and standard format."""
+    """Configure application-wide logging with request ID injection and secret redaction."""
     handler = logging.StreamHandler()
     handler.addFilter(RequestIdFilter())
+    handler.addFilter(SecretRedactionFilter())
     formatter = logging.Formatter(
         "%(asctime)s [%(levelname)s] [%(request_id)s] %(name)s: %(message)s"
     )
