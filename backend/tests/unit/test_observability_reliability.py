@@ -72,17 +72,16 @@ class TestJobReliability:
             workspace_id=uuid.uuid4(),
             job_type="repo_sync",
             status="running",
-            attempt_count=0,
         )
 
         status1 = await handle_job_failure(db, job, "transient timeout", max_attempts=2)
         assert status1 == "pending"
-        assert job.attempt_count == 1
+        assert job.retries == 1
 
         status2 = await handle_job_failure(db, job, "persistent failure", max_attempts=2)
         assert status2 == "dead_letter"
-        assert job.attempt_count == 2
-        assert job.last_error == "persistent failure"
+        assert job.retries == 2
+        assert job.error_message == "persistent failure"
 
     @pytest.mark.asyncio
     async def test_recover_stuck_jobs_reclaims_expired_leases(self) -> None:
@@ -102,7 +101,7 @@ class TestJobReliability:
         recovered = await recover_stuck_jobs(db, lease_timeout_seconds=600)
         assert recovered == 1
         assert stale_job.status == "pending"
-        assert stale_job.last_error == "Recovered from expired worker lease"
+        assert stale_job.error_message == "Recovered from expired worker lease"
 
     @pytest.mark.asyncio
     async def test_concurrency_limiter_bounds_parallelism(self) -> None:

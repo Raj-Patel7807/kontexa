@@ -53,27 +53,27 @@ async def handle_job_failure(
 
     Returns the resulting job status ('pending' for retry or 'dead_letter').
     """
-    job.attempt_count = (job.attempt_count or 0) + 1
+    job.retries = (getattr(job, "retries", 0) or 0) + 1
     # Truncate error message to avoid storing large raw payloads
-    job.last_error = error_message[:500]
+    job.error_message = error_message[:500]
     job.updated_at = datetime.now(UTC)
 
-    if job.attempt_count >= max_attempts:
+    if job.retries >= max_attempts:
         job.status = "dead_letter"
         metrics_registry.inc("jobs_processed_total", {"status": "dead_letter"})
         logger.error(
             "Job %s moved to dead_letter after %d attempts",
             job.id,
-            job.attempt_count,
+            job.retries,
         )
     else:
         job.status = "pending"
-        delay = compute_backoff_seconds(job.attempt_count)
+        delay = compute_backoff_seconds(job.retries)
         metrics_registry.inc("jobs_processed_total", {"status": "retry_scheduled"})
         logger.warning(
             "Job %s failed (attempt %d/%d); scheduled retry in %.2fs",
             job.id,
-            job.attempt_count,
+            job.retries,
             max_attempts,
             delay,
         )
@@ -96,7 +96,7 @@ async def recover_stuck_jobs(
     recovered = 0
     for job in stuck_jobs:
         job.status = "pending"
-        job.last_error = "Recovered from expired worker lease"
+        job.error_message = "Recovered from expired worker lease"
         job.updated_at = datetime.now(UTC)
         recovered += 1
         metrics_registry.inc("jobs_processed_total", {"status": "recovered"})
