@@ -48,7 +48,7 @@ kontexa/
 - **Python 3.12+** with [`uv`](https://docs.astral.sh/uv/)
 - **Node.js 20+** and **npm**
 - **Docker** and **Docker Compose**
-- *(Optional)* GNU Make (on Linux/macOS)
+- _(Optional)_ GNU Make (on Linux/macOS)
 
 ### 1. Configure Environment
 
@@ -136,21 +136,21 @@ npm run build
 Comprehensive documentation is maintained in the [`docs/`](docs/README.md) directory:
 
 - **Product Specifications**:
-  - [PRD (Product Requirements Document)](docs/PRD.md)
-  - [Roadmap (28-Sprint Sequence)](docs/ROADMAP.md)
-  - [Feature Status Audit Matrix](docs/FEATURE_STATUS.md)
+    - [PRD (Product Requirements Document)](docs/PRD.md)
+    - [Roadmap (28-Sprint Sequence)](docs/ROADMAP.md)
+    - [Feature Status Audit Matrix](docs/FEATURE_STATUS.md)
 - **Architecture & System Design**:
-  - [System Architecture](docs/ARCHITECTURE.md)
-  - [System & Product Flows](docs/FLOW.md)
-  - [Database Architecture & Schema](docs/DATABASE.md)
-  - [Architecture Decision Records (ADRs)](docs/DECISIONS.md)
+    - [System Architecture](docs/ARCHITECTURE.md)
+    - [System & Product Flows](docs/FLOW.md)
+    - [Database Architecture & Schema](docs/DATABASE.md)
+    - [Architecture Decision Records (ADRs)](docs/DECISIONS.md)
 - **Engineering & Operations**:
-  - [API Specification](docs/API.md)
-  - [Code Rules & Standards](docs/CODE_RULES.md)
-  - [Security Architecture & Threat Model](docs/SECURITY.md)
-  - [Configuration Reference](docs/CONFIGURATION.md)
-  - [Local Development Setup](docs/development/setup.md)
-  - [Testing Guide](docs/development/testing.md)
+    - [API Specification](docs/API.md)
+    - [Code Rules & Standards](docs/CODE_RULES.md)
+    - [Security Architecture & Threat Model](docs/SECURITY.md)
+    - [Configuration Reference](docs/CONFIGURATION.md)
+    - [Local Development Setup](docs/development/setup.md)
+    - [Testing Guide](docs/development/testing.md)
 
 ---
 

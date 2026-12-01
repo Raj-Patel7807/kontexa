@@ -32,23 +32,27 @@ For the definitive audit matrix, see [FEATURE_STATUS.md](FEATURE_STATUS.md).
 ## 3. Directory Navigation
 
 ### Product Specifications
+
 - [PRD.md](PRD.md) — Product requirements, user personas, problem statement, core workflows, and MVP acceptance criteria.
 - [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) — Release definition, MVP acceptance checklist, Definition of Done, and deferred scope.
 - [ROADMAP.md](ROADMAP.md) — Sequenced 28-sprint implementation plan and connector phases.
 - [FEATURE_STATUS.md](FEATURE_STATUS.md) — Truthful status matrix for every system feature with codebase evidence.
 
 ### Architecture & Design
+
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System boundaries, container structure, modular monolith design, and Mermaid diagrams.
 - [FLOW.md](FLOW.md) — Sequence and flow diagrams for current health checks and planned product workflows.
 - [DATABASE.md](DATABASE.md) — Relational schema, 18 SQLAlchemy models, pgvector indexing, and tenancy integrity.
 - [DECISIONS.md](DECISIONS.md) — Architecture Decision Records (ADRs) explaining key technical choices and trade-offs.
 
 ### Engineering Standards & Contracts
+
 - [API.md](API.md) — API conventions, active health endpoints (`GET /health`, `GET /api/v1/health`), and planned routes.
 - [CODE_RULES.md](CODE_RULES.md) — Coding conventions, layer boundaries, typing, and error-handling standards.
 - [SECURITY.md](SECURITY.md) — Threat model, tenant isolation, prompt injection defense, and credential security.
 - [CONFIGURATION.md](CONFIGURATION.md) — Environment variable specifications for backend, frontend, and Docker Compose.
 
 ### Operations & Development
+
 - [development/setup.md](development/setup.md) — Step-by-step developer setup for Linux, macOS, and Windows.
 - [development/testing.md](development/testing.md) — Testing commands, CI workflows, and verification standards.

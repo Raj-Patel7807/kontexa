@@ -7,10 +7,11 @@ This guide documents repeatable deployment for **Vercel (Frontend)**, **Render (
 ## 1. Environment Isolation
 
 Maintain separate environments for **Preview**, **Staging**, and **Production**:
+
 - Distinct `DATABASE_URL` databases/schemas per environment.
 - Distinct OAuth Apps (GitHub and Linear) with environment-specific callback URLs:
-  - Staging: `https://staging.kontexa.app/connectors/github/callback`
-  - Production: `https://app.kontexa.app/connectors/github/callback`
+    - Staging: `https://staging.kontexa.app/connectors/github/callback`
+    - Production: `https://app.kontexa.app/connectors/github/callback`
 - Distinct `CSRF_SECRET` and `CONNECTOR_ENCRYPTION_KEY` values per environment.
 
 ---
@@ -30,8 +31,8 @@ Maintain separate environments for **Preview**, **Staging**, and **Production**:
 2. Configure all `sync: false` secrets in the Render Dashboard (never commit secrets).
 3. **Controlled Migrations**: `kontexa-api` runs `uv run alembic upgrade head` as `preDeployCommand` before traffic shifts.
 4. **Health Checks**:
-   - API readiness: `GET /ready`
-   - Worker readiness: `GET /worker/health`
+    - API readiness: `GET /ready`
+    - Worker readiness: `GET /worker/health`
 
 ---
 

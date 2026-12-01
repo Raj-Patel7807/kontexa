@@ -12,6 +12,7 @@
 Kontexa is architected as a **Modular Monolith**. All core backend domain logic (authentication, workspace tenancy, conversational chat, knowledge ingestion, hybrid retrieval, connector integrations, tool dispatch, and audit logging) resides within a single Python 3.12+ package (`backend/src/kontexa/`). Long-running background jobs (connector synchronization, document embedding, and sandboxed test execution) execute in a decoupled worker process sharing the same codebase, PostgreSQL database, and Redis instance.
 
 ### Why Avoid Microservices?
+
 1. **Zero RPC & Network Serialization Overhead**: Internal domain boundaries communicate through typed Python interfaces and in-memory function calls rather than internal HTTP/gRPC.
 2. **Unified ACID Transaction Boundaries**: Relational entities and pgvector embeddings are updated atomically within standard PostgreSQL transactions, eliminating distributed 2-phase commits or saga patterns.
 3. **Streamlined Local Development**: The entire stack boots locally with one command (`docker compose up`) without orchestrating service meshes or discovery daemons.
@@ -22,6 +23,7 @@ Kontexa is architected as a **Modular Monolith**. All core backend domain logic 
 ## 2. System Context & Container Architecture
 
 ### 2.1 C4 System Context Diagram
+
 The following diagram illustrates how users and external services interact with Kontexa:
 
 ```mermaid
@@ -51,6 +53,7 @@ flowchart TD
 ---
 
 ### 2.2 C4 Container Architecture Diagram
+
 The runtime containers, storage tiers, and network boundaries:
 
 ```mermaid
@@ -161,19 +164,19 @@ backend/src/kontexa/
 
 ### Domain Responsibilities & Invariants
 
-| Module | Core Responsibility | Public Interface | Forbidden Actions |
-| :--- | :--- | :--- | :--- |
-| **`core`** | Configuration, TLS setup, security primitives, structured logging. | `settings`, `verify_password()`, `hash_password()`, `logger` | Must not import domain modules or models. |
-| **`database`** | Session lifecycle, connection pooling, ORM mappings. | `get_db()`, `Base.metadata`, `models.*` | Must not contain business or presentation logic. |
-| **`domains.auth`** | User verification, session issuance, cookie lifecycle. | `AuthService.login()`, `AuthService.validate_session()` | Must not read workspace or project tables. |
-| **`domains.workspaces`**| Workspace & project CRUD, RBAC role validation. | `WorkspaceService.verify_membership(user, ws, role)` | Must not perform external network calls. |
-| **`domains.chat`** | Persistent conversations, prompt assembly, SSE generation. | `ChatService.stream_conversation(conv_id, user_msg)` | Must not call LLM SDKs directly (must use `AIGateway`). |
-| **`domains.ai_gateway`**| LLM and embedding vendor isolation, token accounting. | `AIGateway.stream_completion()`, `AIGateway.embed()` | Must not import conversation or document models. |
-| **`domains.knowledge`** | Ingestion pipeline, sliding-window chunker, hybrid search. | `KnowledgeService.ingest()`, `KnowledgeService.retrieve()` | Must not execute write operations on git repositories. |
-| **`domains.connectors`**| VCS and issue tracker sync, AST symbol indexing. | `ConnectorService.sync_repository()`, `BaseConnector` | Must not bypass workspace tenancy filtering. |
-| **`domains.agents`** | Tool registry, immutable plan hashing, sandbox runner. | `AgentService.create_plan()`, `AgentService.execute_task()` | Must never auto-merge or execute unapproved plans. |
-| **`domains.audit`** | Security audit event dispatch and query. | `AuditService.log_event(ws_id, user_id, event_type)` | Must not update or delete existing audit log rows. |
-| **`worker`** | Out-of-band execution of CPU-heavy and I/O-heavy jobs. | `enqueue_job("sync_repository", repo_id=...)` | Must not handle HTTP requests directly. |
+| Module                   | Core Responsibility                                                | Public Interface                                             | Forbidden Actions                                       |
+| :----------------------- | :----------------------------------------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------ |
+| **`core`**               | Configuration, TLS setup, security primitives, structured logging. | `settings`, `verify_password()`, `hash_password()`, `logger` | Must not import domain modules or models.               |
+| **`database`**           | Session lifecycle, connection pooling, ORM mappings.               | `get_db()`, `Base.metadata`, `models.*`                      | Must not contain business or presentation logic.        |
+| **`domains.auth`**       | User verification, session issuance, cookie lifecycle.             | `AuthService.login()`, `AuthService.validate_session()`      | Must not read workspace or project tables.              |
+| **`domains.workspaces`** | Workspace & project CRUD, RBAC role validation.                    | `WorkspaceService.verify_membership(user, ws, role)`         | Must not perform external network calls.                |
+| **`domains.chat`**       | Persistent conversations, prompt assembly, SSE generation.         | `ChatService.stream_conversation(conv_id, user_msg)`         | Must not call LLM SDKs directly (must use `AIGateway`). |
+| **`domains.ai_gateway`** | LLM and embedding vendor isolation, token accounting.              | `AIGateway.stream_completion()`, `AIGateway.embed()`         | Must not import conversation or document models.        |
+| **`domains.knowledge`**  | Ingestion pipeline, sliding-window chunker, hybrid search.         | `KnowledgeService.ingest()`, `KnowledgeService.retrieve()`   | Must not execute write operations on git repositories.  |
+| **`domains.connectors`** | VCS and issue tracker sync, AST symbol indexing.                   | `ConnectorService.sync_repository()`, `BaseConnector`        | Must not bypass workspace tenancy filtering.            |
+| **`domains.agents`**     | Tool registry, immutable plan hashing, sandbox runner.             | `AgentService.create_plan()`, `AgentService.execute_task()`  | Must never auto-merge or execute unapproved plans.      |
+| **`domains.audit`**      | Security audit event dispatch and query.                           | `AuditService.log_event(ws_id, user_id, event_type)`         | Must not update or delete existing audit log rows.      |
+| **`worker`**             | Out-of-band execution of CPU-heavy and I/O-heavy jobs.             | `enqueue_job("sync_repository", repo_id=...)`                | Must not handle HTTP requests directly.                 |
 
 ---
 
@@ -224,21 +227,23 @@ sequenceDiagram
 ## 5. System Contracts & Interfaces
 
 ### 5.1 Authentication & Session Contract
+
 - **Session Mechanism**: Stateful, HttpOnly session tokens stored in secure browser cookies.
 - **Cookie Attributes**:
-  - `Name`: `kontexa_session`
-  - `Secure`: `true` (enforced on HTTPS)
-  - `HttpOnly`: `true` (unreachable from JavaScript, eliminating XSS token theft)
-  - `SameSite`: `Lax` (protects against CSRF on state-changing requests)
-  - `Path`: `/`
+    - `Name`: `kontexa_session`
+    - `Secure`: `true` (enforced on HTTPS)
+    - `HttpOnly`: `true` (unreachable from JavaScript, eliminating XSS token theft)
+    - `SameSite`: `Lax` (protects against CSRF on state-changing requests)
+    - `Path`: `/`
 - **Lookup Architecture**:
-  1. Primary: Redis key `session:{token}` storing JSON user profile and active workspace IDs (TTL: 900 seconds, refreshed on active requests).
-  2. Fallback: PostgreSQL validation if Redis experiences a cache flush.
-  3. Invalidation: `POST /api/v1/auth/logout` explicitly deletes the Redis key and updates `last_logout_at`.
+    1. Primary: Redis key `session:{token}` storing JSON user profile and active workspace IDs (TTL: 900 seconds, refreshed on active requests).
+    2. Fallback: PostgreSQL validation if Redis experiences a cache flush.
+    3. Invalidation: `POST /api/v1/auth/logout` explicitly deletes the Redis key and updates `last_logout_at`.
 
 ---
 
 ### 5.2 API Versioning Strategy
+
 - **Standard Prefix**: All domain and entity routes are namespaced under `/api/v1/`.
 - **Breaking Change Policy**: A new major version prefix (`/api/v2/`) is introduced only when breaking contract modifications (renaming required fields, removing endpoints) occur. Non-breaking additions (new optional fields, new endpoints) occur within `v1`.
 - **System Health Exception**: Operational readiness probes are available at both `/health` and `/api/v1/health` for compatibility with container orchestration health checkers.
@@ -248,14 +253,16 @@ sequenceDiagram
 ### 5.3 Streaming Chat Contract (Server-Sent Events)
 
 Kontexa adopts **Server-Sent Events (SSE)** over WebSockets for conversational streaming:
+
 - **Transport**: Standard HTTP/1.1 or HTTP/2 GET/POST request with `Accept: text/event-stream`.
 - **Why SSE over WebSockets?**:
-  1. Works seamlessly over corporate firewalls, HTTP proxies, and Vercel edge networks.
-  2. Built-in browser reconnection handling.
-  3. Simpler authorization: passes standard HttpOnly session cookies.
-  4. Half-duplex streaming is ideal: user sends one prompt; server streams multiple tokens.
+    1. Works seamlessly over corporate firewalls, HTTP proxies, and Vercel edge networks.
+    2. Built-in browser reconnection handling.
+    3. Simpler authorization: passes standard HttpOnly session cookies.
+    4. Half-duplex streaming is ideal: user sends one prompt; server streams multiple tokens.
 
 #### SSE Event Format Specification
+
 ```text
 event: token
 data: {"delta": "To optimize the database pool,"}
@@ -275,14 +282,14 @@ data: [DONE]
 
 #### SSE Event Types
 
-| Event Name | Payload Schema | Description |
-| :--- | :--- | :--- |
-| **`token`** | `{"delta": str}` | Incremental generated text token. |
-| **`citation`** | `{"id": str, "type": "code"\|"doc", "path": str, "lines": [int, int], "commit": str}` | Verifiable citation grounding the response. |
-| **`tool_call`**| `{"tool": str, "parameters": dict}` | Notification that a tool is being invoked. |
-| **`usage`** | `{"prompt_tokens": int, "completion_tokens": int, "model": str, "cost_usd": float}` | Token accounting metadata for the response. |
-| **`error`** | `{"code": str, "message": str}` | Streaming error notification before termination. |
-| **`done`** | `[DONE]` | Terminal stream event; signals client to close connection. |
+| Event Name      | Payload Schema                                                                        | Description                                                |
+| :-------------- | :------------------------------------------------------------------------------------ | :--------------------------------------------------------- |
+| **`token`**     | `{"delta": str}`                                                                      | Incremental generated text token.                          |
+| **`citation`**  | `{"id": str, "type": "code"\|"doc", "path": str, "lines": [int, int], "commit": str}` | Verifiable citation grounding the response.                |
+| **`tool_call`** | `{"tool": str, "parameters": dict}`                                                   | Notification that a tool is being invoked.                 |
+| **`usage`**     | `{"prompt_tokens": int, "completion_tokens": int, "model": str, "cost_usd": float}`   | Token accounting metadata for the response.                |
+| **`error`**     | `{"code": str, "message": str}`                                                       | Streaming error notification before termination.           |
+| **`done`**      | `[DONE]`                                                                              | Terminal stream event; signals client to close connection. |
 
 ---
 
@@ -347,9 +354,9 @@ flowchart LR
 1. **Validation**: Enforce maximum file ceiling (25 MB) and allowed MIME types.
 2. **Deduplication**: Compute SHA-256 hash of raw content. If `document_versions.content_hash` matches an existing version in the project, duplicate chunking is skipped.
 3. **Sliding-Window Chunking**:
-   - Window size: 500 tokens maximum.
-   - Overlap: 50 tokens to preserve context across splits.
-   - Chunk metadata preserves: `document_id`, `version_number`, `chunk_index`, `start_char`, `end_char`.
+    - Window size: 500 tokens maximum.
+    - Overlap: 50 tokens to preserve context across splits.
+    - Chunk metadata preserves: `document_id`, `version_number`, `chunk_index`, `start_char`, `end_char`.
 4. **Vector Generation**: Text chunks are passed in batches of 64 to `AIGateway.embed()`.
 5. **Storage**: Vector floats are inserted into `document_chunks.embedding` (`VECTOR(1536)`).
 
@@ -362,7 +369,7 @@ Kontexa combines semantic vector similarity search with exact lexical keyword ma
 ```mermaid
 flowchart TD
     UserQuery["User Query: 'How is session auth validated?'"] --> Branch
-    
+
     subgraph SearchExecution["Parallel Search Execution"]
         Branch --> VectorSearch["pgvector Cosine Search<br/>1 - (embedding <=> query_vec)"]
         Branch --> LexicalSearch["PostgreSQL pg_trgm / tsvector<br/>Exact keyword & symbol match"]
@@ -428,11 +435,11 @@ sequenceDiagram
     Agent->>Agent: Compute plan_hash = SHA256(canonical_json(manifest))
     Agent->>DB: Record agent_run (status="awaiting_approval", plan_hash=plan_hash)
     Agent-->>Dev: Display proposed diff & Plan Hash in UI
-    
+
     Dev->>Agent: Click "Approve Plan" (Submits approved_plan_hash)
     Agent->>Agent: Assert approved_plan_hash == plan_hash
     Agent->>Worker: Enqueue sandbox execution job
-    
+
     Worker->>Worker: Spin up isolated workspace directory
     Worker->>Worker: Apply diffs & execute `uv run pytest` (Timeout: 120s)
     Worker-->>Agent: Test results: 90 passed, 0 failed
@@ -446,6 +453,7 @@ sequenceDiagram
 ```
 
 #### Tool Registry Security Principles
+
 1. **Tool Classification**: Every tool is classified as either `read_only` (e.g. `read_file`, `search_symbols`) or `mutating` (e.g. `write_file`, `execute_command`, `git_push`).
 2. **Mandatory Approval for Mutating Tools**: All mutating tools require the developer's cryptographic sign-off.
 3. **Execution Sandbox**: Subprocess execution takes place in a non-root, containerized directory with read-only root filesystems and restricted egress.
@@ -458,28 +466,28 @@ Every sensitive action (login, token refresh, membership change, credential upda
 
 - **Table**: `audit_logs`
 - **Fields**:
-  - `id`: UUID primary key
-  - `workspace_id`: Scoped workspace foreign key
-  - `user_id`: Acting user (or `NULL` if system job)
-  - `event_type`: Categorized event (e.g. `auth.login`, `tool.execute`, `pr.create`)
-  - `resource_type`: Affected entity (`workspace`, `project`, `tool`, `document`)
-  - `resource_id`: UUID or identifier of affected entity
-  - `metadata`: JSON payload recording client IP, user agent, request ID, and plan hash
-  - `created_at`: Non-null timestamp generated by PostgreSQL (`now()`)
+    - `id`: UUID primary key
+    - `workspace_id`: Scoped workspace foreign key
+    - `user_id`: Acting user (or `NULL` if system job)
+    - `event_type`: Categorized event (e.g. `auth.login`, `tool.execute`, `pr.create`)
+    - `resource_type`: Affected entity (`workspace`, `project`, `tool`, `document`)
+    - `resource_id`: UUID or identifier of affected entity
+    - `metadata`: JSON payload recording client IP, user agent, request ID, and plan hash
+    - `created_at`: Non-null timestamp generated by PostgreSQL (`now()`)
 - **Immutability Invariant**: The database role used by the application possesses only `INSERT` and `SELECT` privileges on `audit_logs`. `UPDATE` and `DELETE` queries are rejected at the database engine level.
 
 ---
 
 ## 6. Failure Modes & Mitigation Strategies
 
-| Failure Scenario | Impact | System Mitigation |
-| :--- | :--- | :--- |
-| **PostgreSQL Outage / Partition** | API cannot read/write data. | Health probes immediately report 503 `degraded`; connection retries use exponential backoff; error masks internal connection strings. |
-| **Redis Cache Eviction / Outage** | Session cache misses; queues pause. | Session validation falls back to direct PostgreSQL query; health check reports Redis as unavailable (503); worker gracefully retries job dequeue. |
-| **External LLM Provider Outage** | Chat generation fails or times out. | AI Gateway catches provider timeouts (15s limit); emits structured `event: error` on SSE stream; fallback provider adapter invoked if configured. |
-| **Sandbox Execution Timeout** | Infinite loop in test execution (`pytest`). | Hard execution timeout enforced at 120 seconds (`asyncio.wait_for`); sandbox worker process is killed (`SIGKILL`) and error reported to user. |
-| **Prompt Injection Attack** | Malicious code in repo attempts tool abuse. | Retrieved context is passed with clear contextual data delimiters; tool execution is strictly gated behind cryptographic human plan approval. |
-| **Cross-Tenant IDOR Attempt** | User queries another tenant's project ID. | FastAPI dependency validates user's workspace membership on every request; returns 403 Forbidden with audit security event. |
+| Failure Scenario                  | Impact                                      | System Mitigation                                                                                                                                 |
+| :-------------------------------- | :------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **PostgreSQL Outage / Partition** | API cannot read/write data.                 | Health probes immediately report 503 `degraded`; connection retries use exponential backoff; error masks internal connection strings.             |
+| **Redis Cache Eviction / Outage** | Session cache misses; queues pause.         | Session validation falls back to direct PostgreSQL query; health check reports Redis as unavailable (503); worker gracefully retries job dequeue. |
+| **External LLM Provider Outage**  | Chat generation fails or times out.         | AI Gateway catches provider timeouts (15s limit); emits structured `event: error` on SSE stream; fallback provider adapter invoked if configured. |
+| **Sandbox Execution Timeout**     | Infinite loop in test execution (`pytest`). | Hard execution timeout enforced at 120 seconds (`asyncio.wait_for`); sandbox worker process is killed (`SIGKILL`) and error reported to user.     |
+| **Prompt Injection Attack**       | Malicious code in repo attempts tool abuse. | Retrieved context is passed with clear contextual data delimiters; tool execution is strictly gated behind cryptographic human plan approval.     |
+| **Cross-Tenant IDOR Attempt**     | User queries another tenant's project ID.   | FastAPI dependency validates user's workspace membership on every request; returns 403 Forbidden with audit security event.                       |
 
 ---
 
@@ -488,16 +496,16 @@ Every sensitive action (login, token refresh, membership change, credential upda
 Kontexa is optimized for straightforward, cost-effective hosting across standard cloud platforms:
 
 1. **Frontend Hosting (Vercel)**:
-   - Next.js 16 App Router deployed on Vercel's global edge network.
-   - Zero local backend code bundled; proxies API requests via `next.config.ts` rewrite to the backend origin.
+    - Next.js 16 App Router deployed on Vercel's global edge network.
+    - Zero local backend code bundled; proxies API requests via `next.config.ts` rewrite to the backend origin.
 2. **Backend Web API (Render / Railway)**:
-   - Containerized FastAPI application running `uvicorn kontexa.main:app`.
-   - Health probes (`/health`) wired to the cloud platform's zero-downtime health checker.
+    - Containerized FastAPI application running `uvicorn kontexa.main:app`.
+    - Health probes (`/health`) wired to the cloud platform's zero-downtime health checker.
 3. **Background Worker (Render / Railway)**:
-   - Identical container image executing the background worker (`python -m kontexa.worker.main`).
-   - Scales horizontally independently of the web API based on Redis queue depth.
+    - Identical container image executing the background worker (`python -m kontexa.worker.main`).
+    - Scales horizontally independently of the web API based on Redis queue depth.
 4. **Persistent Storage (Aiven Managed PostgreSQL 16)**:
-   - Managed PostgreSQL instance with `pgvector` enabled.
-   - Enforced TLS/SSL with custom CA certificates validated via `DATABASE_CA_CERT`.
+    - Managed PostgreSQL instance with `pgvector` enabled.
+    - Enforced TLS/SSL with custom CA certificates validated via `DATABASE_CA_CERT`.
 5. **Cache & Queue (Aiven / Upstash Managed Redis 7)**:
-   - High-throughput in-memory Redis cluster for session lookups and worker task distribution.
+    - High-throughput in-memory Redis cluster for session lookups and worker task distribution.

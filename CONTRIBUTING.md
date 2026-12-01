@@ -15,28 +15,28 @@ Thank you for contributing to Kontexa. This guide outlines the development workf
 ## Development Setup
 
 1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/Raj-Patel7807/kontexa.git
-   cd kontexa
-   ```
+    ```bash
+    git clone https://github.com/Raj-Patel7807/kontexa.git
+    cd kontexa
+    ```
 2. **Install dependencies**:
-   ```bash
-   # Linux / macOS
-   make setup
+    ```bash
+    # Linux / macOS
+    make setup
 
-   # Or directly:
-   cd backend && uv sync
-   cd ../frontend && npm install
-   ```
+    # Or directly:
+    cd backend && uv sync
+    cd ../frontend && npm install
+    ```
 3. **Start local dependencies (PostgreSQL + Redis)**:
-   ```bash
-   make up
-   ```
+    ```bash
+    make up
+    ```
 4. **Apply database migrations**:
-   ```bash
-   cd backend
-   uv run alembic upgrade head
-   ```
+    ```bash
+    cd backend
+    uv run alembic upgrade head
+    ```
 
 ---
 
@@ -54,6 +54,7 @@ Use Conventional Commits syntax:
 - `build:` — Changes to build setup or tooling
 
 Example:
+
 ```bash
 git commit -m "docs: reset documentation and feature status for sprint 01"
 ```

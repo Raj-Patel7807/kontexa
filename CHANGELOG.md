@@ -3,6 +3,7 @@
 ## [1.0.0-rc1] — 2026-12-01
 
 ### Added
+
 - **Foundation & Auth (Sprints 01–08)**: FastAPI modular monolith, Pydantic Settings, Alembic linear migrations, PBKDF2 + HttpOnly cookie sessions, HMAC CSRF, workspace/project RBAC.
 - **AI & Knowledge (Sprints 09–14)**: Provider-independent AI Gateway, SSE streaming chat, document ingestion (MD/TXT/PDF/code), hybrid vector + lexical RRF retrieval with citations.
 - **GitHub & Code Intelligence (Sprints 15–18)**: GitHub OAuth connector (AES-256-GCM encrypted tokens), incremental repo sync, Python AST + regex symbol indexing, 5 developer intelligence workflows.

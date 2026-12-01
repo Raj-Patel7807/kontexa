@@ -7,6 +7,7 @@ This document defines mandatory coding standards and practices for Kontexa. All 
 ## 1. Simplify First
 
 Before writing code, ask:
+
 - Does this need to exist?
 - Is there already a standard-library or project solution?
 - Can the design be simpler with fewer moving parts?

@@ -6,11 +6,11 @@
 
 - **Skip-to-Content**: `AppShell` provides a keyboard-focusable `Skip to main content` link targeting `#main-content`.
 - **Landmarks & ARIA**:
-  - Primary navigation uses `<nav>` with clear active link styling.
-  - Mobile menu toggle exposes `aria-label="Toggle navigation"` and `aria-expanded`.
-  - All form inputs have explicit `<label>` elements and `required` attributes where applicable.
+    - Primary navigation uses `<nav>` with clear active link styling.
+    - Mobile menu toggle exposes `aria-label="Toggle navigation"` and `aria-expanded`.
+    - All form inputs have explicit `<label>` elements and `required` attributes where applicable.
 - **Responsive Design**:
-  - Mobile-first collapsible sidebar (`md:flex` on desktop, toggleable drawer on mobile).
+    - Mobile-first collapsible sidebar (`md:flex` on desktop, toggleable drawer on mobile).
 
 ---
 

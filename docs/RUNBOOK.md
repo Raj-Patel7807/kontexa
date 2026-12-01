@@ -6,12 +6,12 @@ This runbook documents health probes, metrics, background job reliability, and i
 
 ## 1. Health & Readiness Endpoints
 
-| Endpoint | Purpose | Expected Status |
-| :--- | :--- | :--- |
-| `GET /live` | Fast API process liveness probe | `200 OK` (`{"status": "ok"}`) |
-| `GET /ready` | API readiness (PostgreSQL + Redis latency) | `200 OK` or `503 Service Unavailable` |
+| Endpoint             | Purpose                                         | Expected Status                        |
+| :------------------- | :---------------------------------------------- | :------------------------------------- |
+| `GET /live`          | Fast API process liveness probe                 | `200 OK` (`{"status": "ok"}`)          |
+| `GET /ready`         | API readiness (PostgreSQL + Redis latency)      | `200 OK` or `503 Service Unavailable`  |
 | `GET /worker/health` | Separate background worker dependency readiness | `200 OK` (`service: "kontexa-worker"`) |
-| `GET /metrics` | Prometheus text exposition counters & summaries | `200 OK` (`text/plain; version=0.0.4`) |
+| `GET /metrics`       | Prometheus text exposition counters & summaries | `200 OK` (`text/plain; version=0.0.4`) |
 
 ---
 

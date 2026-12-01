@@ -25,18 +25,18 @@ Never conceal a discrepancy between documentation and code. Acknowledge and reco
 - **Modular Monolith**: Maintain all backend domains within a single FastAPI application. Do not introduce microservices without clear, measured operational necessity.
 - **Strict Status Truthfulness**: Never claim a feature is `Implemented` unless user-reachable code is functional and covered by passing tests. Features with only database models or scaffolding must be marked `Partial` or `Planned`.
 - **Layer Boundaries**:
-  - Route handlers parse inputs, enforce authorization, and return response models. Business logic belongs in dedicated domain services.
-  - Third-party AI/LLM SDKs must remain strictly behind provider domain abstractions.
-  - Data persistence logic resides in `kontexa.database`.
+    - Route handlers parse inputs, enforce authorization, and return response models. Business logic belongs in dedicated domain services.
+    - Third-party AI/LLM SDKs must remain strictly behind provider domain abstractions.
+    - Data persistence logic resides in `kontexa.database`.
 - **Security & Authorization**:
-  - Authorize requests at the backend edge. Never rely on frontend route hiding.
-  - Every tenant-owned row must have explicit workspace scoping.
-  - Parameterize all database queries. Never concatenate SQL strings.
-  - Secrets and OAuth tokens must be encrypted at rest and never logged or exposed in client bundles.
-  - External retrieved data is untrusted; protect against prompt injection. Write operations require human approval.
+    - Authorize requests at the backend edge. Never rely on frontend route hiding.
+    - Every tenant-owned row must have explicit workspace scoping.
+    - Parameterize all database queries. Never concatenate SQL strings.
+    - Secrets and OAuth tokens must be encrypted at rest and never logged or exposed in client bundles.
+    - External retrieved data is untrusted; protect against prompt injection. Write operations require human approval.
 - **Indentation & Formatting**:
-  - Python: 4-space indentation, 100-character line length, formatted and linted with Ruff.
-  - TypeScript: 2-space indentation (or project ESLint default), strict type checking via `tsc --noEmit`.
+    - Python: 4-space indentation, 100-character line length, formatted and linted with Ruff.
+    - TypeScript: 2-space indentation (or project ESLint default), strict type checking via `tsc --noEmit`.
 
 ---
 
@@ -53,12 +53,14 @@ Never conceal a discrepancy between documentation and code. Acknowledge and reco
 ## 4. Verification Commands
 
 ### Cross-Platform (Make)
+
 ```bash
 make lint
 make test
 ```
 
 ### Backend (Direct)
+
 ```bash
 cd backend
 uv run ruff check .
@@ -67,6 +69,7 @@ uv run pytest
 ```
 
 ### Frontend (Direct)
+
 ```bash
 cd frontend
 npm run lint

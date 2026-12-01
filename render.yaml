@@ -1,59 +1,59 @@
 services:
-  - type: web
-    name: kontexa-api
-    runtime: docker
-    dockerfilePath: ./infrastructure/docker/backend.Dockerfile
-    dockerContext: .
-    plan: starter
-    healthCheckPath: /ready
-    preDeployCommand: uv run alembic upgrade head
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: DEBUG
-        value: "false"
-      - key: DATABASE_SSL_MODE
-        value: require
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: CSRF_SECRET
-        sync: false
-      - key: CONNECTOR_ENCRYPTION_KEY
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
-      - key: GITHUB_CLIENT_ID
-        sync: false
-      - key: GITHUB_CLIENT_SECRET
-        sync: false
-      - key: GITHUB_WEBHOOK_SECRET
-        sync: false
-      - key: LINEAR_CLIENT_ID
-        sync: false
-      - key: LINEAR_CLIENT_SECRET
-        sync: false
-      - key: LINEAR_WEBHOOK_SECRET
-        sync: false
+    - type: web
+      name: kontexa-api
+      runtime: docker
+      dockerfilePath: ./infrastructure/docker/backend.Dockerfile
+      dockerContext: .
+      plan: starter
+      healthCheckPath: /ready
+      preDeployCommand: uv run alembic upgrade head
+      envVars:
+          - key: APP_ENV
+            value: production
+          - key: DEBUG
+            value: "false"
+          - key: DATABASE_SSL_MODE
+            value: require
+          - key: DATABASE_URL
+            sync: false
+          - key: REDIS_URL
+            sync: false
+          - key: CSRF_SECRET
+            sync: false
+          - key: CONNECTOR_ENCRYPTION_KEY
+            sync: false
+          - key: CORS_ORIGINS
+            sync: false
+          - key: GITHUB_CLIENT_ID
+            sync: false
+          - key: GITHUB_CLIENT_SECRET
+            sync: false
+          - key: GITHUB_WEBHOOK_SECRET
+            sync: false
+          - key: LINEAR_CLIENT_ID
+            sync: false
+          - key: LINEAR_CLIENT_SECRET
+            sync: false
+          - key: LINEAR_WEBHOOK_SECRET
+            sync: false
 
-  - type: worker
-    name: kontexa-worker
-    runtime: docker
-    dockerfilePath: ./infrastructure/docker/backend.Dockerfile
-    dockerContext: .
-    dockerCommand: uv run python -m kontexa.worker.main
-    plan: starter
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: DEBUG
-        value: "false"
-      - key: DATABASE_SSL_MODE
-        value: require
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: CONNECTOR_ENCRYPTION_KEY
-        sync: false
+    - type: worker
+      name: kontexa-worker
+      runtime: docker
+      dockerfilePath: ./infrastructure/docker/backend.Dockerfile
+      dockerContext: .
+      dockerCommand: uv run python -m kontexa.worker.main
+      plan: starter
+      envVars:
+          - key: APP_ENV
+            value: production
+          - key: DEBUG
+            value: "false"
+          - key: DATABASE_SSL_MODE
+            value: require
+          - key: DATABASE_URL
+            sync: false
+          - key: REDIS_URL
+            sync: false
+          - key: CONNECTOR_ENCRYPTION_KEY
+            sync: false

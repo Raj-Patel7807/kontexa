@@ -9,7 +9,7 @@ This guide details how to set up, build, and run Kontexa on your local developme
 - **Python 3.12+** and [`uv`](https://docs.astral.sh/uv/) (v0.13+)
 - **Node.js 20+** and **npm**
 - **Docker** with **Docker Compose**
-- *(Optional)* GNU Make (available by default on Linux/macOS)
+- _(Optional)_ GNU Make (available by default on Linux/macOS)
 
 ---
 
@@ -18,6 +18,7 @@ This guide details how to set up, build, and run Kontexa on your local developme
 Copy the example configuration files:
 
 ### Linux / macOS
+
 ```bash
 cp .env.example .env
 cp backend/.env.example backend/.env
@@ -25,6 +26,7 @@ cp frontend/.env.example frontend/.env
 ```
 
 ### Windows (PowerShell)
+
 ```powershell
 Copy-Item .env.example .env
 Copy-Item backend/.env.example backend/.env
@@ -38,11 +40,13 @@ Copy-Item frontend/.env.example frontend/.env
 ## 3. Installing Dependencies
 
 ### Using Make
+
 ```bash
 make setup
 ```
 
 ### Directly via CLI
+
 ```bash
 # Backend
 cd backend
@@ -58,6 +62,7 @@ npm install
 ## 4. Running the Local Stack
 
 ### Option A: Complete Containerized Stack (Recommended)
+
 Starts PostgreSQL 16 (with pgvector), Redis 7, Backend, Worker, and Frontend in Docker:
 
 ```bash
@@ -73,6 +78,7 @@ make down
 ```
 
 ### Option B: Running Services Locally Outside Docker
+
 Start PostgreSQL and Redis in Docker, apply migrations, then run Backend, Worker, and Frontend locally:
 
 ```bash
@@ -109,4 +115,5 @@ Run full repository verification with one command:
 ```bash
 make check
 ```
-*(Runs backend Ruff linting, Ruff formatting check, Mypy typecheck, Pytest suite, frontend ESLint, TypeScript typecheck, and frontend tests).*
+
+_(Runs backend Ruff linting, Ruff formatting check, Mypy typecheck, Pytest suite, frontend ESLint, TypeScript typecheck, and frontend tests)._

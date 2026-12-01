@@ -41,6 +41,7 @@ sequenceDiagram
 ### B. Health Degradation & Information Hiding Flow
 
 When a dependency probe encounters a connection failure, network timeout, or authorization error:
+
 1. The error details, stack trace, and connection targets are logged strictly on the server at `ERROR` level.
 2. The public API response masks all internal credentials, hosts, and raw exception messages.
 3. The response payload returns `status: "unavailable"` with `latency_ms: 0.0` and HTTP status `503 Service Unavailable`.

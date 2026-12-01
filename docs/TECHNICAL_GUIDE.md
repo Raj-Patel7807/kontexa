@@ -5,6 +5,7 @@
 ## 1. Architecture Overview
 
 Kontexa is a **modular monolith** built with **FastAPI (Python 3.12+)**, **Next.js App Router (TypeScript)**, **PostgreSQL 16 (`pgvector`)**, and **Redis 7**:
+
 - **API Layer** (`kontexa.api`): Route handlers parse inputs, enforce authentication/CSRF/RBAC, and delegate to domain services.
 - **Domain Services** (`kontexa.services`): Encapsulate business logic (Auth, Workspaces, Conversations, Knowledge, RAG, Connectors, Sync, Code Intelligence, Workflows, Tools, Agent Tasks, Pull Requests, Context Graph, Privacy).
 - **Persistence** (`kontexa.database`): SQLAlchemy 2.0 async ORM with strict `workspace_id` tenant scoping and linear Alembic migrations (`20260811_0001` through `20261130_0004`).
