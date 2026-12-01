@@ -127,7 +127,8 @@ To avoid building shallow integrations that provide little engineering value, co
   - Added `render.yaml` Blueprint for `kontexa-api` (with `preDeployCommand: uv run alembic upgrade head` and `/ready` health check) and `kontexa-worker`.
   - Added `frontend/vercel.json` with Next.js framework config and security headers.
   - Documented Aiven PostgreSQL (`pgvector`, TLS, backups), environment isolation, CORS, and OAuth callbacks in `docs/DEPLOYMENT.md`.
-- **Sprint 27 — End-to-end verification, smoke tests and penetration testing**
-  - Full E2E test suite, cross-tenant penetration tests, security audit, performance load tests.
+- **Sprint 27 — End-to-end verification, smoke tests and penetration testing** `[COMPLETED]`
+  - Added E2E API surface, concurrent load burst, and failure-mode tests in `test_e2e_load_failure.py`.
+  - Documented measured limits and failure behavior in `docs/VALIDATION_REPORT.md`.
 - **Sprint 28 — Release documentation, demo environment and launch readiness**
   - User documentation, interactive demo datasets, release notes, and final launch checklist.
