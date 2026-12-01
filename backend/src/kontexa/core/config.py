@@ -183,6 +183,22 @@ class Settings(BaseSettings):
         default="http://localhost:3000/connectors/linear/callback",
         description="Authorized OAuth redirect URI for Linear connector",
     )
+    google_client_id: str | None = Field(
+        default=None,
+        description="Google OAuth 2.0 / OIDC client ID",
+    )
+    google_client_secret: str | None = Field(
+        default=None,
+        description="Google OAuth 2.0 / OIDC client secret (server-side only)",
+    )
+    google_redirect_uri: str = Field(
+        default="http://localhost:3000/auth/google/callback",
+        description="Authorized OAuth redirect URI for Google OIDC login",
+    )
+    github_login_redirect_uri: str = Field(
+        default="http://localhost:3000/auth/github/callback",
+        description="Authorized OAuth redirect URI for GitHub user login",
+    )
 
     @model_validator(mode="after")
     def validate_production_invariants(self) -> "Settings":

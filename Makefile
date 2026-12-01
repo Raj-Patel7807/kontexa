@@ -1,19 +1,38 @@
-.PHONY: help setup dev up down test lint typecheck format build clean check migrate
+.PHONY: help setup dev up down logs clean \
+	test test-backend test-frontend test-integration \
+	lint format format-check typecheck coverage check build \
+	db-upgrade db-downgrade db-revision db-current db-history db-check db-stamp \
+	docker-build docker-up docker-down docker-logs
+
+COMPOSE_FILE := infrastructure/docker/docker-compose.yml
 
 help: ## Display available Makefile commands and descriptions
 	@echo "Kontexa Development Commands:"
-	@echo "  make setup     - Install backend (uv) and frontend (npm) dependencies"
-	@echo "  make dev       - Run backend and frontend local development servers"
-	@echo "  make up        - Start Docker Compose services (PostgreSQL, Redis, Backend, Worker, Frontend)"
-	@echo "  make down      - Stop Docker Compose services"
-	@echo "  make test      - Run backend pytest suite and frontend test suite"
-	@echo "  make lint      - Run ruff linter on backend and ESLint on frontend"
-	@echo "  make typecheck - Run mypy on backend and tsc on frontend"
-	@echo "  make format    - Format backend Python code with ruff"
-	@echo "  make build     - Build frontend Next.js production bundle"
-	@echo "  make check     - Run full repository validation (lint, typecheck, test)"
-	@echo "  make migrate   - Apply Alembic migrations to configured database"
-	@echo "  make clean     - Remove Python __pycache__, build output, and caches"
+	@echo "  make setup            - Install backend (uv) and frontend (npm) dependencies"
+	@echo "  make dev              - Run backend and frontend local development servers"
+	@echo "  make up / down / logs - Start, stop, or tail Docker Compose services"
+	@echo "  make test             - Run backend and frontend test suites"
+	@echo "  make test-backend     - Run backend pytest suite"
+	@echo "  make test-frontend    - Run frontend test suite"
+	@echo "  make test-integration - Run backend integration tests"
+	@echo "  make lint             - Run ruff linter (backend) and ESLint (frontend)"
+	@echo "  make format           - Format backend Python code with ruff"
+	@echo "  make format-check     - Check backend formatting without modifying files"
+	@echo "  make typecheck        - Run mypy (backend) and tsc --noEmit (frontend)"
+	@echo "  make coverage         - Run backend pytest with coverage report"
+	@echo "  make check            - Run lint, format-check, typecheck, and test"
+	@echo "  make build            - Build frontend Next.js production bundle"
+	@echo "  make db-upgrade       - Apply Alembic migrations to head"
+	@echo "  make db-downgrade     - Roll back one Alembic revision (-1)"
+	@echo "  make db-revision      - Create a new Alembic revision (MSG='...')"
+	@echo "  make db-current       - Show current Alembic revision"
+	@echo "  make db-history       - Show Alembic migration history"
+	@echo "  make db-check         - Verify Alembic single linear head"
+	@echo "  make db-stamp         - Stamp database with head revision"
+	@echo "  make docker-build     - Build Docker Compose images"
+	@echo "  make docker-up        - Start Docker Compose stack in background"
+	@echo "  make docker-down      - Stop Docker Compose stack"
+	@echo "  make docker-logs      - Tail Docker Compose logs"
 
 setup: ## Install backend and frontend dependencies
 	cd backend && uv sync
@@ -23,35 +42,76 @@ dev: ## Run development environment locally
 	cd backend && uv run uvicorn kontexa.main:app --reload --port 8000 & \
 	cd frontend && npm run dev
 
-up: ## Start Docker Compose services
-	docker compose -f infrastructure/docker/docker-compose.yml up -d
+up: docker-up ## Alias for docker-up
+down: docker-down ## Alias for docker-down
+logs: docker-logs ## Alias for docker-logs
 
-down: ## Stop Docker Compose services
-	docker compose -f infrastructure/docker/docker-compose.yml down
+test: test-backend test-frontend ## Run backend and frontend test suites
 
-test: ## Run backend pytest test suite and frontend tests
+test-backend: ## Run backend pytest suite
 	cd backend && uv run pytest
+
+test-frontend: ## Run frontend test suite
 	cd frontend && npm test
+
+test-integration: ## Run backend integration tests
+	cd backend && uv run pytest tests/integration
 
 lint: ## Run code linter checks
 	cd backend && uv run ruff check .
 	cd frontend && npm run lint
 
+format: ## Format backend codebase
+	cd backend && uv run ruff format .
+
+format-check: ## Verify backend formatting
+	cd backend && uv run ruff format --check .
+
 typecheck: ## Run static type checks
 	cd backend && uv run mypy
 	cd frontend && npm run typecheck
 
-format: ## Format codebases
-	cd backend && uv run ruff format .
+coverage: ## Run backend pytest with coverage
+	cd backend && uv run pytest --cov=kontexa --cov-report=term-missing
+
+check: lint format-check typecheck test ## Run full verification suite
 
 build: ## Build frontend production application
 	cd frontend && npm run build
 
-check: lint typecheck test ## Run full verification suite (lint, typecheck, test)
-
-migrate: ## Apply database migrations
+db-upgrade: ## Apply Alembic migrations
 	cd backend && uv run alembic upgrade head
+
+db-downgrade: ## Roll back one Alembic revision
+	cd backend && uv run alembic downgrade -1
+
+db-revision: ## Create a new Alembic revision (usage: make db-revision MSG="description")
+	cd backend && uv run alembic revision --autogenerate -m "$(MSG)"
+
+db-current: ## Show current Alembic revision
+	cd backend && uv run alembic current
+
+db-history: ## Show Alembic migration history
+	cd backend && uv run alembic history
+
+db-check: ## Verify Alembic heads
+	cd backend && uv run alembic heads
+
+db-stamp: ## Stamp database with head revision
+	cd backend && uv run alembic stamp head
+
+docker-build: ## Build Docker Compose images
+	docker compose -f $(COMPOSE_FILE) build
+
+docker-up: ## Start Docker Compose services
+	docker compose -f $(COMPOSE_FILE) up -d
+
+docker-down: ## Stop Docker Compose services
+	docker compose -f $(COMPOSE_FILE) down
+
+docker-logs: ## Tail Docker Compose logs
+	docker compose -f $(COMPOSE_FILE) logs -f
 
 clean: ## Remove caches and build artifacts
 	@echo "Cleaning cache and build directories..."
-	@for /d /r . %%d in (__pycache__ .pytest_cache .ruff_cache .next node_modules_cache) do @if exist "%%d" rd /s /q "%%d" 2>nul || true
+	@for /d /r . %%d in (__pycache__ .pytest_cache .ruff_cache .next) do @if exist "%%d" rd /s /q "%%d" 2>nul || true

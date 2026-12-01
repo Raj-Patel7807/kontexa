@@ -21,6 +21,7 @@ from kontexa.services.connectors import ConnectorService
 from kontexa.services.context_graph import ContextGraphService
 from kontexa.services.conversations import ConversationService
 from kontexa.services.knowledge import KnowledgeService
+from kontexa.services.oauth_login import OAuthLoginService
 from kontexa.services.privacy import PrivacyService
 from kontexa.services.pull_requests import GitHubPullRequestService
 from kontexa.services.rag import RAGService
@@ -198,6 +199,15 @@ def get_privacy_service(
 ) -> PrivacyService:
     """Dependency provider for workspace data export and deletion policy service."""
     return PrivacyService(db=db, ws_service=ws_service)
+
+
+def get_oauth_login_service(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OAuthLoginService:
+    """Dependency provider for Google OIDC and GitHub OAuth user authentication."""
+    return OAuthLoginService(db=db, auth_service=auth_service, settings=settings)
 
 
 async def get_current_user_and_session(

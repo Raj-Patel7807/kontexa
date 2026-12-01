@@ -1,12 +1,14 @@
 """Authentication and session lifecycle API router."""
 
+import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from kontexa.api.deps import (
     get_auth_service,
     get_current_user_and_session,
+    get_oauth_login_service,
     get_settings,
     require_csrf,
 )
@@ -21,6 +23,7 @@ from kontexa.schemas.auth import (
     UserProfileResponse,
 )
 from kontexa.services.auth import AuthService
+from kontexa.services.oauth_login import OAuthLoginService, generate_pkce_pair
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -169,3 +172,114 @@ async def get_csrf(
     """Return the active session's double-submit CSRF token."""
     _, _, csrf_token = auth_ctx
     return {"csrf_token": csrf_token}
+
+
+@router.get(
+    "/google/init",
+    summary="Initialize Google OIDC login",
+    description="Generates state, nonce, PKCE challenge, and Google authorization URL.",
+)
+async def google_oauth_init(
+    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+) -> dict[str, str]:
+    """Initialize Google OIDC authorization code + PKCE flow."""
+    state = secrets.token_urlsafe(24)
+    nonce = secrets.token_urlsafe(24)
+    verifier, challenge = generate_pkce_pair()
+    url = oauth_service.get_google_auth_url(state=state, nonce=nonce, code_challenge=challenge)
+    return {
+        "authorization_url": url,
+        "state": state,
+        "nonce": nonce,
+        "code_verifier": verifier,
+    }
+
+
+@router.post(
+    "/google/callback",
+    response_model=AuthSessionResponse,
+    summary="Complete Google OIDC login",
+)
+async def google_oauth_callback(
+    request: Request,
+    response: Response,
+    code: Annotated[str, Query()],
+    state: Annotated[str, Query()],
+    expected_state: Annotated[str, Query()],
+    expected_nonce: Annotated[str, Query()],
+    code_verifier: Annotated[str, Query()],
+    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthSessionResponse:
+    """Validate Google OIDC callback and establish HttpOnly session."""
+    user, session_token, csrf_token = await oauth_service.handle_google_callback(
+        code=code,
+        state=state,
+        expected_state=expected_state,
+        expected_nonce=expected_nonce,
+        code_verifier=code_verifier,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+    )
+    _set_session_cookie(response, session_token, settings)
+    return AuthSessionResponse(
+        user=UserProfileResponse(
+            id=user.id,
+            email=user.email,
+            name=user.name,
+            avatar_url=user.avatar_url,
+            is_active=user.is_active,
+            created_at=user.created_at,
+        ),
+        csrf_token=csrf_token,
+    )
+
+
+@router.get(
+    "/github/init",
+    summary="Initialize GitHub OAuth login",
+    description="Generates state and GitHub authorization URL for user authentication.",
+)
+async def github_oauth_init(
+    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+) -> dict[str, str]:
+    """Initialize GitHub OAuth App user login flow."""
+    state = secrets.token_urlsafe(24)
+    url = oauth_service.get_github_auth_url(state=state)
+    return {"authorization_url": url, "state": state}
+
+
+@router.post(
+    "/github/callback",
+    response_model=AuthSessionResponse,
+    summary="Complete GitHub OAuth login",
+)
+async def github_oauth_callback(
+    request: Request,
+    response: Response,
+    code: Annotated[str, Query()],
+    state: Annotated[str, Query()],
+    expected_state: Annotated[str, Query()],
+    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthSessionResponse:
+    """Validate GitHub OAuth callback and establish HttpOnly session."""
+    user, session_token, csrf_token = await oauth_service.handle_github_callback(
+        code=code,
+        state=state,
+        expected_state=expected_state,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+    )
+    _set_session_cookie(response, session_token, settings)
+    return AuthSessionResponse(
+        user=UserProfileResponse(
+            id=user.id,
+            email=user.email,
+            name=user.name,
+            avatar_url=user.avatar_url,
+            is_active=user.is_active,
+            created_at=user.created_at,
+        ),
+        csrf_token=csrf_token,
+    )
