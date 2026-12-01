@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { loginApi } from "../lib/auth";
+import {
+    loginApi,
+    initGoogleOAuthLoginApi,
+    initGitHubOAuthLoginApi,
+} from "../lib/auth";
 
 export default function LoginPage() {
     const router = useRouter();
@@ -98,6 +102,56 @@ export default function LoginPage() {
                         {loading ? "Authenticating..." : "Sign In"}
                     </button>
                 </form>
+
+                <div className="relative my-4">
+                    <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-slate-800" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                        <span className="bg-slate-900 px-2 text-slate-400">
+                            Or continue with
+                        </span>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            try {
+                                const res = await initGoogleOAuthLoginApi();
+                                window.location.assign(res.authorization_url);
+                            } catch (err: unknown) {
+                                setError(
+                                    err instanceof Error
+                                        ? err.message
+                                        : "Google sign-in failed."
+                                );
+                            }
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+                    >
+                        Google
+                    </button>
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            try {
+                                const res = await initGitHubOAuthLoginApi();
+                                window.location.assign(res.authorization_url);
+                            } catch (err: unknown) {
+                                setError(
+                                    err instanceof Error
+                                        ? err.message
+                                        : "GitHub sign-in failed."
+                                );
+                            }
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+                    >
+                        GitHub
+                    </button>
+                </div>
             </div>
         </div>
     );

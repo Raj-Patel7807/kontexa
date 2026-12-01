@@ -5,3 +5,7 @@ export * from "./badge";
 export * from "./empty-state";
 export * from "./error-boundary";
 export * from "./skeleton";
+
+export * from "./page-header";
+export * from "./code-block";
+export * from "./toast";

@@ -119,3 +119,33 @@ export async function logoutApi(csrfToken?: string): Promise<void> {
         credentials: "include",
     });
 }
+
+export async function initGoogleOAuthLoginApi(): Promise<{
+    authorization_url: string;
+    state: string;
+    nonce: string;
+    code_verifier: string;
+}> {
+    const res = await fetch(`${API_BASE}/api/v1/auth/google/init`, {
+        method: "GET",
+        credentials: "include",
+    });
+    if (!res.ok) {
+        throw new Error("Failed to initialize Google sign-in.");
+    }
+    return res.json();
+}
+
+export async function initGitHubOAuthLoginApi(): Promise<{
+    authorization_url: string;
+    state: string;
+}> {
+    const res = await fetch(`${API_BASE}/api/v1/auth/github/init`, {
+        method: "GET",
+        credentials: "include",
+    });
+    if (!res.ok) {
+        throw new Error("Failed to initialize GitHub sign-in.");
+    }
+    return res.json();
+}
