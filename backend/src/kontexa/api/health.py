@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from kontexa.core.config import settings
 from kontexa.core.health import ComponentHealth, check_component
+from kontexa.core.metrics import metrics_registry
 from kontexa.database.redis import check_redis_connection
 from kontexa.database.session import check_database_connection
 
@@ -137,3 +138,40 @@ async def health_check(response: Response) -> HealthResponse:
 def _to_response(component: ComponentHealth) -> DependencyHealthResponse:
     """Translate an internal component check result into the public response schema."""
     return DependencyHealthResponse(status=component.status, latency_ms=component.latency_ms)
+
+
+@router.get(
+    "/worker/health",
+    summary="Worker process health probe",
+    description="Reports background worker dependency readiness separately from API health.",
+)
+async def worker_health_check() -> dict[str, object]:
+    """Report background worker dependency readiness."""
+    db_health, redis_health = await asyncio.gather(
+        check_component("worker_database", check_database_connection),
+        check_component("worker_redis", check_redis_connection),
+    )
+    all_ok = db_health.status == "ok" and redis_health.status == "ok"
+    return {
+        "status": "ok" if all_ok else "degraded",
+        "service": "kontexa-worker",
+        "environment": settings.app_env,
+        "timestamp": datetime.now(UTC).isoformat(),
+        "dependencies": {
+            "database": {"status": db_health.status, "latency_ms": db_health.latency_ms},
+            "redis": {"status": redis_health.status, "latency_ms": redis_health.latency_ms},
+        },
+    }
+
+
+@router.get(
+    "/metrics",
+    summary="Prometheus metrics endpoint",
+    description="Exposes application counters and latency summaries in Prometheus text format.",
+)
+async def prometheus_metrics() -> Response:
+    """Return Prometheus text exposition metrics."""
+    return Response(
+        content=metrics_registry.render_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )

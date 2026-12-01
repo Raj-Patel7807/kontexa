@@ -112,8 +112,11 @@ To avoid building shallow integrations that provide little engineering value, co
   - Added `SecretRedactionFilter`, `SecurityHeadersMiddleware`, `RateLimitMiddleware`, and `validate_external_url` SSRF guard.
   - Implemented RBAC-gated workspace data export (`GET /privacy/export`) and purge (`DELETE /privacy/purge`) endpoints.
   - Added automated security hardening tests in `test_security_hardening.py`.
-- **Sprint 24 — Security hardening, audit logging and secret protection**
-  - Audit event emitter, token encryption at rest, prompt injection defense hardening, rate limiting.
+- **Sprint 24 — Observability, reliability and background operations** `[COMPLETED]`
+  - Added Prometheus-compatible `MetricsRegistry` and `GET /metrics` endpoint.
+  - Added separate `GET /worker/health` probe for background worker dependency readiness.
+  - Implemented `compute_backoff_seconds`, `JobConcurrencyLimiter`, `handle_job_failure` (retry/dead-letter), and `recover_stuck_jobs`.
+  - Documented operational procedures in `docs/RUNBOOK.md` and verified in `test_observability_reliability.py`.
 - **Sprint 25 — Performance, caching and observability**
   - Redis query caching, Prometheus metrics, OpenTelemetry tracing, structured error monitoring.
 
