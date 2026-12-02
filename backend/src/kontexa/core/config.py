@@ -240,7 +240,7 @@ class Settings(BaseSettings):
             if not self.session_cookie_secure:
                 self.session_cookie_secure = True
 
-            # Cross-origin deployments (e.g. Vercel frontend -> Render backend) require SameSite=None
+            # Cross-origin deployments (Vercel -> Render) require SameSite=None
             if self.session_cookie_samesite == "lax":
                 self.session_cookie_samesite = "none"
 
