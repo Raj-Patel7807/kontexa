@@ -10,5 +10,5 @@
 3. Back `RateLimitMiddleware` with Redis `INCR` + `EXPIRE` (`ARCH-01`) — `[COMPLETED]`.
 
 ## Phase 3: UX Simplification
-1. Consolidate sidebar navigation in `AppShell` to 6–7 primary items (`UX-01`).
+1. Consolidate sidebar navigation in `AppShell` to 6–7 primary items (`UX-01`) — `[COMPLETED]`.
 2. Standardize all authenticated pages on `PageHeader`, `CodeBlock`, and `Toast` (`UX-02`, `UX-03`).
