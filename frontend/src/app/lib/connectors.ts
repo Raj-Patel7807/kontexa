@@ -189,3 +189,32 @@ export async function linkRepositoriesApi(
     }
     return res.json();
 }
+
+/**
+ * Complete connector OAuth callback by exchanging authorization code on the backend.
+ */
+export async function completeConnectorOAuthApi(
+  workspaceId: string,
+  provider: string,
+  code: string,
+  state: string,
+  csrfToken: string
+): Promise<{ status: string }> {
+  const res = await fetch(
+    `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}/oauth/callback`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
+      credentials: "include",
+      body: JSON.stringify({ code, state }),
+    }
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail?.message || data.detail || "Failed to complete connector OAuth.");
+  }
+  return res.json();
+}

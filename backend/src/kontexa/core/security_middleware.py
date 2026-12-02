@@ -64,25 +64,43 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         bucket = "auth" if is_auth_route else "api"
         limit = self.auth_limit if is_auth_route else self.default_limit
 
-        key = f"{client_ip}:{bucket}"
-        now = time.monotonic()
-        cutoff = now - self.window_seconds
+        key = f"rl:{client_ip}:{bucket}"
+        try:
+            from kontexa.database.redis import redis_client
 
-        # Prune expired timestamps
-        recent = [ts for ts in self._hits[key] if ts > cutoff]
-        if len(recent) >= limit:
+            count = await redis_client.incr(key)
+            if count == 1:
+                await redis_client.expire(key, self.window_seconds)
+            if count > limit:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": {
+                            "code": "RATE_LIMIT_EXCEEDED",
+                            "message": "Too many requests. Please retry later.",
+                        }
+                    },
+                    headers={"Retry-After": str(self.window_seconds)},
+                )
+            return await call_next(request)
+        except Exception:
+            # Fallback to in-memory sliding window when Redis is unavailable
+            now = time.monotonic()
+            cutoff = now - self.window_seconds
+            recent = [ts for ts in self._hits[key] if ts > cutoff]
+            if len(recent) >= limit:
+                self._hits[key] = recent
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "error": {
+                            "code": "RATE_LIMIT_EXCEEDED",
+                            "message": "Too many requests. Please retry later.",
+                        }
+                    },
+                    headers={"Retry-After": str(self.window_seconds)},
+                )
+
+            recent.append(now)
             self._hits[key] = recent
-            return JSONResponse(
-                status_code=429,
-                content={
-                    "error": {
-                        "code": "RATE_LIMIT_EXCEEDED",
-                        "message": "Too many requests. Please retry later.",
-                    }
-                },
-                headers={"Retry-After": str(self.window_seconds)},
-            )
-
-        recent.append(now)
-        self._hits[key] = recent
-        return await call_next(request)
+            return await call_next(request)
