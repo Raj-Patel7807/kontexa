@@ -240,6 +240,10 @@ class Settings(BaseSettings):
             if not self.session_cookie_secure:
                 self.session_cookie_secure = True
 
+            # Cross-origin deployments (e.g. Vercel frontend -> Render backend) require SameSite=None
+            if self.session_cookie_samesite == "lax":
+                self.session_cookie_samesite = "none"
+
             if self.csrf_secret == "dev-csrf-secret-change-in-production-kontexa-secure":
                 raise ValueError("CSRF_SECRET must be changed from the dev default in production.")
 
