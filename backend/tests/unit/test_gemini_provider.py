@@ -56,7 +56,7 @@ class TestGeminiProvider:
             await provider.complete(req)
 
         health = await provider.check_health()
-        assert health.healthy is False
+        assert health.is_healthy is False
 
     @pytest.mark.asyncio
     async def test_complete_parses_gemini_response(self) -> None:

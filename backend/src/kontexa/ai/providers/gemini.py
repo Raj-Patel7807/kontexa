@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from kontexa.ai.exceptions import AIAuthenticationError, map_provider_error
+from kontexa.ai.exceptions import AIAuthenticationError, AIProviderError, map_provider_error
 from kontexa.ai.interfaces import (
     BaseAIProvider,
     EmbeddingRequest,
@@ -98,11 +98,15 @@ class GeminiProvider(BaseAIProvider):
                     resp = await client.post(url, json=payload)
 
             if resp.status_code != 200:
-                raise map_provider_error(self.provider_name, resp.status_code, resp.text)
+                raise AIProviderError(
+                    message=resp.text[:300],
+                    provider=self.provider_name,
+                    status_code=resp.status_code,
+                )
 
             data = resp.json()
         except httpx.HTTPError as exc:
-            raise map_provider_error(self.provider_name, 503, str(exc)) from exc
+            raise map_provider_error(exc, self.provider_name) from exc
 
         latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
         candidates = data.get("candidates", [])
@@ -117,7 +121,7 @@ class GeminiProvider(BaseAIProvider):
         prompt_tokens = int(usage_meta.get("promptTokenCount", 0))
         completion_tokens = int(usage_meta.get("candidatesTokenCount", 0))
         total_tokens = int(usage_meta.get("totalTokenCount", prompt_tokens + completion_tokens))
-        cost_usd = calculate_token_cost(model, prompt_tokens, completion_tokens)
+        cost_usd, _ = calculate_token_cost(model, prompt_tokens, completion_tokens)
 
         return LLMResponse(
             content=text,
@@ -160,8 +164,10 @@ class GeminiProvider(BaseAIProvider):
                 async with client.stream("POST", url, json=payload) as resp:
                     if resp.status_code != 200:
                         body = await resp.aread()
-                        raise map_provider_error(
-                            self.provider_name, resp.status_code, body.decode("utf-8", "ignore")
+                        raise AIProviderError(
+                            message=body.decode("utf-8", "ignore")[:300],
+                            provider=self.provider_name,
+                            status_code=resp.status_code,
                         )
                     async for line in resp.aiter_lines():
                         if not line.startswith("data: "):
@@ -206,16 +212,22 @@ class GeminiProvider(BaseAIProvider):
                     resp = await client.post(url, json=payload)
 
             if resp.status_code != 200:
-                raise map_provider_error(self.provider_name, resp.status_code, resp.text)
+                raise AIProviderError(
+                    message=resp.text[:300],
+                    provider=self.provider_name,
+                    status_code=resp.status_code,
+                )
             data = resp.json()
         except httpx.HTTPError as exc:
-            raise map_provider_error(self.provider_name, 503, str(exc)) from exc
+            raise map_provider_error(exc, self.provider_name) from exc
 
         embeddings = [item["values"] for item in data.get("embeddings", [])]
+        dims = len(embeddings[0]) if embeddings else 768
         return EmbeddingResponse(
             embeddings=embeddings,
             model=model,
             provider=self.provider_name,
+            dimensions=dims,
             usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0, cost_usd=0.0),
         )
 
@@ -224,9 +236,9 @@ class GeminiProvider(BaseAIProvider):
         if not self._api_key:
             return ProviderHealthStatus(
                 provider=self.provider_name,
-                healthy=False,
+                is_healthy=False,
                 latency_ms=0.0,
-                error="GEMINI_API_KEY is not configured.",
+                error_message="GEMINI_API_KEY is not configured.",
             )
         url = f"{self._api_base}/models?key={self._api_key}"
         start_time = time.perf_counter()
@@ -239,15 +251,15 @@ class GeminiProvider(BaseAIProvider):
             latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             return ProviderHealthStatus(
                 provider=self.provider_name,
-                healthy=resp.status_code == 200,
+                is_healthy=resp.status_code == 200,
                 latency_ms=latency_ms,
-                error=None if resp.status_code == 200 else f"HTTP {resp.status_code}",
+                error_message=None if resp.status_code == 200 else f"HTTP {resp.status_code}",
             )
         except Exception as exc:
             latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             return ProviderHealthStatus(
                 provider=self.provider_name,
-                healthy=False,
+                is_healthy=False,
                 latency_ms=latency_ms,
-                error=str(exc),
+                error_message=str(exc),
             )
