@@ -74,9 +74,21 @@ class Settings(BaseSettings):
     )
 
     # AI Provider & Gateway configuration
-    ai_default_provider: Literal["mock", "openai"] = Field(
+    ai_default_provider: Literal["mock", "openai", "gemini"] = Field(
         default="mock",
-        description="Default AI provider adapter ('mock' for testing/dev, 'openai' for production)",
+        description="Default AI provider adapter ('mock', 'openai', or 'gemini')",
+    )
+    gemini_api_key: str | None = Field(
+        default=None,
+        description="Google Gemini API key (server-side only)",
+    )
+    gemini_model: str = Field(
+        default="gemini-2.0-flash",
+        description="Default Google Gemini chat model identifier",
+    )
+    gemini_api_base: str = Field(
+        default="https://generativelanguage.googleapis.com/v1beta",
+        description="Google Gemini Generative Language REST API base URL",
     )
     ai_default_chat_model: str = Field(
         default="gpt-4o-mini",
@@ -239,6 +251,11 @@ class Settings(BaseSettings):
             if self.ai_default_provider == "openai" and not self.openai_api_key:
                 raise ValueError(
                     "OPENAI_API_KEY must be configured in production when using OpenAI provider."
+                )
+
+            if self.ai_default_provider == "gemini" and not self.gemini_api_key:
+                raise ValueError(
+                    "GEMINI_API_KEY must be configured in production when using Gemini provider."
                 )
 
         return self

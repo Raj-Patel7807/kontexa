@@ -30,6 +30,7 @@ from kontexa.ai.models import (
     get_model_spec,
     list_supported_models,
 )
+from kontexa.ai.providers.gemini import GeminiProvider
 from kontexa.ai.providers.mock import MockAIProvider
 from kontexa.ai.providers.openai import OpenAIProvider
 from kontexa.ai.retry import execute_with_retry
@@ -64,6 +65,11 @@ class AIGateway:
             self._providers["openai"] = OpenAIProvider(
                 api_key=self.settings.openai_api_key,
                 api_base=self.settings.openai_api_base,
+                default_timeout=self.settings.ai_request_timeout_seconds,
+            )
+            self._providers["gemini"] = GeminiProvider(
+                api_key=self.settings.gemini_api_key,
+                api_base=self.settings.gemini_api_base,
                 default_timeout=self.settings.ai_request_timeout_seconds,
             )
 

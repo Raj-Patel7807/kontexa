@@ -1,0 +1,111 @@
+"""Unit tests for Google Gemini AI provider adapter, gateway registration, and config."""
+
+from unittest.mock import AsyncMock, MagicMock
+
+import httpx
+import pytest
+
+from kontexa.ai.exceptions import AIAuthenticationError
+from kontexa.ai.gateway import AIGateway
+from kontexa.ai.interfaces import EmbeddingRequest, LLMMessage, LLMRequest
+from kontexa.ai.models import get_model_spec
+from kontexa.ai.providers.gemini import GeminiProvider
+from kontexa.core.config import Settings
+
+
+class TestGeminiProvider:
+    """Verify GeminiProvider registration, completion, streaming, embeddings, and auth."""
+
+    def test_gateway_registers_gemini_without_openai_key(self) -> None:
+        s = Settings(
+            _env_file=None,
+            app_env="test",
+            ai_default_provider="gemini",
+            gemini_api_key="test-gemini-key",
+            openai_api_key=None,
+        )
+        gateway = AIGateway(settings=s)
+        assert "gemini" in gateway._providers
+        assert isinstance(gateway._providers["gemini"], GeminiProvider)
+        assert get_model_spec("gemini-2.0-flash").provider == "gemini"
+        assert get_model_spec("text-embedding-004").embedding_dimensions == 768
+
+    def test_production_requires_gemini_key_when_gemini_selected(self) -> None:
+        with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+            Settings(
+                _env_file=None,
+                app_env="production",
+                debug=False,
+                database_ssl_mode="require",
+                database_url="postgresql+asyncpg://user:pass@remote.db:5432/prod?ssl=require",
+                cors_origins=["https://app.kontexa.app"],
+                csrf_secret="prod-secure-csrf-secret-value-123456",
+                connector_encryption_key="prod-secure-encryption-key-32bytes!",
+                ai_default_provider="gemini",
+                gemini_api_key=None,
+            )
+
+    @pytest.mark.asyncio
+    async def test_missing_api_key_raises_authentication_error(self) -> None:
+        provider = GeminiProvider(api_key=None)
+        req = LLMRequest(
+            messages=[LLMMessage(role="user", content="Hello")],
+            model="gemini-2.0-flash",
+        )
+        with pytest.raises(AIAuthenticationError, match="Gemini API key is missing"):
+            await provider.complete(req)
+
+        health = await provider.check_health()
+        assert health.healthy is False
+
+    @pytest.mark.asyncio
+    async def test_complete_parses_gemini_response(self) -> None:
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "candidates": [
+                {
+                    "content": {"parts": [{"text": "Hello from Gemini!"}]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 10,
+                "candidatesTokenCount": 5,
+                "totalTokenCount": 15,
+            },
+        }
+        mock_client = MagicMock(spec=httpx.AsyncClient)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        provider = GeminiProvider(api_key="test-key", http_client=mock_client)
+        res = await provider.complete(
+            LLMRequest(
+                messages=[
+                    LLMMessage(role="system", content="Be concise."),
+                    LLMMessage(role="user", content="Hi"),
+                ],
+                model="gemini-2.0-flash",
+            )
+        )
+        assert res.content == "Hello from Gemini!"
+        assert res.provider == "gemini"
+        assert res.usage.total_tokens == 15
+
+    @pytest.mark.asyncio
+    async def test_embed_parses_gemini_batch_embeddings(self) -> None:
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "embeddings": [{"values": [0.1, 0.2, 0.3]}, {"values": [0.4, 0.5, 0.6]}]
+        }
+        mock_client = MagicMock(spec=httpx.AsyncClient)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        provider = GeminiProvider(api_key="test-key", http_client=mock_client)
+        res = await provider.embed(
+            EmbeddingRequest(texts=["alpha", "beta"], model="text-embedding-004")
+        )
+        assert res.provider == "gemini"
+        assert len(res.embeddings) == 2
+        assert res.embeddings[0] == [0.1, 0.2, 0.3]
