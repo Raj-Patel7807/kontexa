@@ -149,3 +149,39 @@ export async function initGitHubOAuthLoginApi(): Promise<{
     }
     return res.json();
 }
+
+export async function completeGoogleOAuthLoginApi(params: {
+    code: string;
+    state: string;
+    expected_state: string;
+    expected_nonce: string;
+    code_verifier: string;
+}): Promise<AuthSession> {
+    const qs = new URLSearchParams(params);
+    const res = await fetch(`${API_BASE}/api/v1/auth/google/callback?${qs.toString()}`, {
+        method: "POST",
+        credentials: "include",
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Google authentication failed.");
+    }
+    return res.json();
+}
+
+export async function completeGitHubOAuthLoginApi(params: {
+    code: string;
+    state: string;
+    expected_state: string;
+}): Promise<AuthSession> {
+    const qs = new URLSearchParams(params);
+    const res = await fetch(`${API_BASE}/api/v1/auth/github/callback?${qs.toString()}`, {
+        method: "POST",
+        credentials: "include",
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "GitHub authentication failed.");
+    }
+    return res.json();
+}

@@ -77,6 +77,14 @@ export default function RegisterPage() {
               onClick={async () => {
                 try {
                   const res = await initGoogleOAuthLoginApi();
+                  sessionStorage.setItem(
+                    "kontexa_oauth_google",
+                    JSON.stringify({
+                      state: res.state,
+                      nonce: res.nonce,
+                      code_verifier: res.code_verifier,
+                    })
+                  );
                   window.location.assign(res.authorization_url);
                 } catch (err: unknown) {
                   setError(
@@ -93,6 +101,10 @@ export default function RegisterPage() {
               onClick={async () => {
                 try {
                   const res = await initGitHubOAuthLoginApi();
+                  sessionStorage.setItem(
+                    "kontexa_oauth_github",
+                    JSON.stringify({ state: res.state })
+                  );
                   window.location.assign(res.authorization_url);
                 } catch (err: unknown) {
                   setError(
