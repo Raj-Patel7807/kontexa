@@ -113,6 +113,8 @@ async def liveness_check() -> LivenessResponse:
     },
     summary="API v1 health and readiness check",
 )
+@router.head("/health", include_in_schema=False)
+@router.head("/api/v1/health", include_in_schema=False)
 async def health_check(response: Response) -> HealthResponse:
     """Report backend readiness with live PostgreSQL and Redis dependency checks."""
     database, redis = await asyncio.gather(
