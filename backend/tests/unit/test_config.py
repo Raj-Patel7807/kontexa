@@ -244,3 +244,18 @@ def test_production_rejects_dev_default_secrets() -> None:
             csrf_secret="prod-secure-csrf-secret-value-123456",
             connector_encryption_key="kontexa-dev-connector-encryption-key-32b!",
         )
+
+
+def test_database_async_url_strips_sslmode_query_param() -> None:
+    """Verify asyncpg URL strips sslmode while preserving database_sync_url sslmode."""
+    s = Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://user:pass@aiven.host:5432/defaultdb?sslmode=require",
+        database_ssl_mode="require",
+    )
+    assert s.database_async_url == "postgresql+asyncpg://user:pass@aiven.host:5432/defaultdb"
+    assert (
+        s.database_sync_url
+        == "postgresql+psycopg2://user:pass@aiven.host:5432/defaultdb?sslmode=require"
+    )
+    assert s.database_connect_args == {"ssl": True}

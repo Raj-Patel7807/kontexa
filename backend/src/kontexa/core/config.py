@@ -270,6 +270,24 @@ class Settings(BaseSettings):
         """
         return self.database_url.replace("+asyncpg", "+psycopg2")
 
+    @property
+    def database_async_url(self) -> str:
+        """Return asyncpg-compatible database URL with unsupported sslmode query param stripped."""
+        import urllib.parse
+
+        parsed = urllib.parse.urlsplit(self.database_url)
+        if not parsed.query:
+            return self.database_url
+        params = [
+            (k, v)
+            for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+            if k.lower() != "sslmode"
+        ]
+        new_query = urllib.parse.urlencode(params)
+        return urllib.parse.urlunsplit(
+            (parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment)
+        )
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def database_ssl_context(self) -> ssl.SSLContext | None:
