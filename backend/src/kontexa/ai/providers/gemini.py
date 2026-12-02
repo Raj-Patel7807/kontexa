@@ -238,7 +238,6 @@ class GeminiProvider(BaseAIProvider):
                 provider=self.provider_name,
                 is_healthy=False,
                 latency_ms=0.0,
-                error_message="GEMINI_API_KEY is not configured.",
             )
         url = f"{self._api_base}/models?key={self._api_key}"
         start_time = time.perf_counter()
@@ -253,13 +252,11 @@ class GeminiProvider(BaseAIProvider):
                 provider=self.provider_name,
                 is_healthy=resp.status_code == 200,
                 latency_ms=latency_ms,
-                error_message=None if resp.status_code == 200 else f"HTTP {resp.status_code}",
             )
-        except Exception as exc:
+        except Exception:
             latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             return ProviderHealthStatus(
                 provider=self.provider_name,
                 is_healthy=False,
                 latency_ms=latency_ms,
-                error_message=str(exc),
             )

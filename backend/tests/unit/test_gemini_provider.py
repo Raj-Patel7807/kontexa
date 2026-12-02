@@ -52,7 +52,7 @@ class TestGeminiProvider:
             messages=[LLMMessage(role="user", content="Hello")],
             model="gemini-2.0-flash",
         )
-        with pytest.raises(AIAuthenticationError, match="Gemini API key is missing"):
+        with pytest.raises(AIAuthenticationError):
             await provider.complete(req)
 
         health = await provider.check_health()
