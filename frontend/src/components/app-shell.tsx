@@ -223,9 +223,7 @@ export function AppShell({
                         >
                             <div className="flex items-center gap-2.5 overflow-hidden">
                                 <div className="h-7 w-7 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs font-semibold text-indigo-400 shrink-0">
-                                    {user.name
-                                        ? user.name[0].toUpperCase()
-                                        : user.email[0].toUpperCase()}
+                                    {(user.name?.[0] || user.email?.[0] || "U").toUpperCase()}
                                 </div>
                                 <div className="overflow-hidden">
                                     <p className="text-xs font-medium text-zinc-200 truncate">
