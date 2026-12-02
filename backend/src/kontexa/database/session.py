@@ -10,7 +10,7 @@ from kontexa.core.config import settings
 
 # Asynchronous database engine
 engine = create_async_engine(
-    settings.database_url,
+    settings.database_async_url,
     echo=settings.debug,
     future=True,
     pool_size=settings.database_pool_size,

@@ -49,14 +49,17 @@ def test_database_ssl_context_is_none_when_no_cert_configured() -> None:
     assert s.database_ssl_context is None
 
 
-def test_database_ssl_context_is_none_when_cert_path_does_not_exist() -> None:
-    """Verify no SSL context is created when the cert file is missing."""
+def test_database_ssl_context_raises_when_cert_path_does_not_exist() -> None:
+    """Verify ValueError is raised when configured DATABASE_CA_CERT file is missing."""
+    import pytest
+
     s = Settings(
         _env_file=None,
         database_url="postgresql+asyncpg://test:test@localhost:5432/test_db",
         database_ca_cert="/nonexistent/path/ca.pem",
     )
-    assert s.database_ssl_context is None
+    with pytest.raises(ValueError, match="DATABASE_CA_CERT file not found"):
+        _ = s.database_ssl_context
 
 
 def test_database_ssl_context_is_created_when_valid_cert_exists() -> None:

@@ -291,20 +291,20 @@ class Settings(BaseSettings):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def database_ssl_context(self) -> ssl.SSLContext | None:
-        """Build an SSL context when a CA certificate is configured.
-
-        Managed PostgreSQL (such as Aiven) requires TLS connections.
-        The CA certificate path is set via the DATABASE_CA_CERT variable.
-        """
+        """Build an SSL context when a CA certificate path or PEM content is configured."""
         if not self.database_ca_cert:
             return None
 
-        ca_path = Path(self.database_ca_cert)
-        if not ca_path.exists():
-            return None
+        cert_val = self.database_ca_cert.strip()
+        if "-----BEGIN CERTIFICATE-----" in cert_val:
+            # Support inline PEM content (e.g. Render environment variable)
+            return ssl.create_default_context(cadata=cert_val.replace("\\n", "\n"))
 
-        ctx = ssl.create_default_context(cafile=str(ca_path))
-        return ctx
+        ca_path = Path(cert_val).expanduser().resolve()
+        if not ca_path.exists():
+            raise ValueError(f"Configured DATABASE_CA_CERT file not found: {ca_path}")
+
+        return ssl.create_default_context(cafile=str(ca_path))
 
     @property
     def database_connect_args(self) -> dict[str, ssl.SSLContext | bool]:
