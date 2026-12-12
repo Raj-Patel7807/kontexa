@@ -89,8 +89,14 @@ export function WorkspaceProvider({
     const [projectChoice, setProjectChoice] = React.useState<Record<string, string>>({});
     const [attempt, setAttempt] = React.useState(0);
 
+    // Set once the session has ended. Mounted pages keep rendering until the redirect lands, and
+    // their 401s must not clear the cache again: that would drop the error and refetch in a loop.
+    const leavingRef = React.useRef(false);
+
     const goToLogin = React.useCallback(
         (expired: boolean) => {
+            if (leavingRef.current) return;
+            leavingRef.current = true;
             // Cached reads belong to the session that just ended.
             clearQueryCache();
             const params = new URLSearchParams({ next: pathname || "/chat" });
@@ -209,6 +215,7 @@ export function WorkspaceProvider({
         try {
             await logoutApi();
         } finally {
+            leavingRef.current = true;
             clearQueryCache();
             router.replace("/login");
         }
