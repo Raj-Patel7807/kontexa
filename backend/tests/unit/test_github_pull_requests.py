@@ -307,3 +307,74 @@ class TestGitHubPullRequestService:
         assert added_obj.action == "github_draft_pr_created"
         assert added_obj.changes["pr_number"] == 42
         assert added_obj.changes["draft"] is True
+
+
+async def test_dispatch_commits_patch_to_new_branch_then_opens_draft_pr(
+    pr_service: GitHubPullRequestService,
+) -> None:
+    """The real GitHub path creates tree, commit and branch before the draft PR."""
+    import json
+
+    import httpx
+
+    from kontexa.schemas.tasks import GeneratedPatch
+
+    calls: list[tuple[str, str, dict]] = []
+    replies = {
+        "/git/ref/heads/main": {"object": {"sha": "base123"}},
+        "/git/commits/base123": {"tree": {"sha": "tree0"}},
+        "/git/trees": {"sha": "tree1"},
+        "/git/commits": {"sha": "commit1"},
+        "/git/refs": {"ref": "refs/heads/kontexa/task-1"},
+        "/pulls": {"id": 7, "number": 42, "html_url": "https://github.com/o/r/pull/42"},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/repos/o/r")
+        body = json.loads(request.content) if request.content else {}
+        calls.append((request.method, path, body))
+        return httpx.Response(200, json=replies[path])
+
+    pr_service._transport = httpx.MockTransport(handler)
+    patch = GeneratedPatch(file_path="src/a.py", patch_diff="...", new_content="x = 1\n")
+    res = await pr_service._dispatch_github_draft_pr(
+        repo_full_name="o/r",
+        token="t",
+        title="Add a",
+        body="Task",
+        head_branch="kontexa/task-1",
+        base_branch="main",
+        patches=[patch],
+    )
+
+    assert [c[1] for c in calls] == list(replies)
+    assert calls[2][2]["tree"][0] == {
+        "path": "src/a.py",
+        "mode": "100644",
+        "type": "blob",
+        "content": "x = 1\n",
+    }
+    assert calls[3][2]["parents"] == ["base123"]
+    pr_body = calls[5][2]
+    assert pr_body["draft"] is True
+    assert "syntax-checked only" in pr_body["body"]
+    assert "test passing" not in pr_body["body"]
+    assert res["pr_number"] == 42
+
+
+@pytest.mark.parametrize("branch", ["../main", "a b", "x..y", ""])
+async def test_dispatch_rejects_unsafe_branch_names(
+    pr_service: GitHubPullRequestService, branch: str
+) -> None:
+    from kontexa.schemas.tasks import GeneratedPatch
+
+    with pytest.raises(ValidationError, match="branch"):
+        await pr_service._dispatch_github_draft_pr(
+            repo_full_name="o/r",
+            token="t",
+            title="t",
+            body="b",
+            head_branch=branch,
+            base_branch="main",
+            patches=[GeneratedPatch(file_path="a.py", patch_diff="", new_content="")],
+        )

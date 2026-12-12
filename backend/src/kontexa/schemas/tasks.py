@@ -38,6 +38,7 @@ class TaskPlan(BaseModel):
     task_id: uuid.UUID
     task_goal: str
     plan_hash: str
+    repository_id: uuid.UUID | None = None
     context_citations: list[CodeCitation] = Field(default_factory=list)
     steps: list[PlannedStep] = Field(default_factory=list)
     proposed_files_to_modify: list[str] = Field(default_factory=list)
@@ -69,7 +70,7 @@ class SandboxExecutionLimits(BaseModel):
 
 
 class TestRunOutcome(BaseModel):
-    """Result of running test command inside isolated sandbox."""
+    """Result of one verification check (currently static syntax checks, not test runs)."""
 
     __test__ = False
 
@@ -87,6 +88,7 @@ class GeneratedPatch(BaseModel):
 
     file_path: str
     patch_diff: str
+    new_content: str | None = None  # full file content, used to commit the draft PR
     base_commit: str | None = None
 
 
