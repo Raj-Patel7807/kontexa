@@ -37,10 +37,22 @@ services:
             timeout: 5s
             retries: 5
 
-    backend:
+    # One-shot schema migration; the API and worker start only after it succeeds.
+    migrate:
         build:
             context: ../..
             dockerfile: infrastructure/docker/backend.Dockerfile
+        image: kontexa-backend:local
+        command: ["alembic", "upgrade", "head"]
+        environment:
+            APP_ENV: development
+            DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kontexa}:${POSTGRES_PASSWORD:-kontexa_pass}@postgres:5432/${POSTGRES_DB:-kontexa_db}
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    backend:
+        image: kontexa-backend:local
         container_name: kontexa-backend
         restart: unless-stopped
         ports:
@@ -53,6 +65,8 @@ services:
             HEALTH_CHECK_TIMEOUT_SECONDS: ${HEALTH_CHECK_TIMEOUT_SECONDS:-2}
             CORS_ORIGINS: '["http://localhost:3000"]'
         depends_on:
+            migrate:
+                condition: service_completed_successfully
             postgres:
                 condition: service_healthy
             redis:
@@ -71,12 +85,11 @@ services:
             start_period: 10s
 
     worker:
-        build:
-            context: ../..
-            dockerfile: infrastructure/docker/backend.Dockerfile
+        image: kontexa-backend:local
         container_name: kontexa-worker
         restart: unless-stopped
-        command: ["uv", "run", "python", "-m", "kontexa.worker.main"]
+        command: ["python", "-m", "kontexa.worker.main"]
+        stop_grace_period: 30s
         environment:
             APP_ENV: development
             APP_VERSION: ${APP_VERSION:-0.1.0}
@@ -84,6 +97,8 @@ services:
             REDIS_URL: redis://redis:6379/0
             HEALTH_CHECK_TIMEOUT_SECONDS: ${HEALTH_CHECK_TIMEOUT_SECONDS:-2}
         depends_on:
+            migrate:
+                condition: service_completed_successfully
             postgres:
                 condition: service_healthy
             redis:
@@ -95,6 +110,7 @@ services:
             dockerfile: infrastructure/docker/frontend.Dockerfile
             args:
                 BACKEND_URL: http://backend:8000
+                NEXT_PUBLIC_API_URL: http://localhost:8000
         container_name: kontexa-frontend
         restart: unless-stopped
         ports:

@@ -29,7 +29,7 @@ jobs:
               run: docker compose -f "$COMPOSE_FILE" up -d --wait postgres redis
 
             - name: Apply Alembic migrations to clean PostgreSQL
-              run: docker compose -f "$COMPOSE_FILE" run --rm --no-deps backend uv run alembic upgrade head
+              run: docker compose -f "$COMPOSE_FILE" run --rm migrate
 
             - name: Start application containers (Backend, Worker, Frontend)
               run: docker compose -f "$COMPOSE_FILE" up -d --wait backend worker frontend

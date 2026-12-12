@@ -1,5 +1,5 @@
-"""Worker package for Kontexa background asynchronous task execution."""
+"""Worker package for Kontexa background asynchronous task execution.
 
-from kontexa.worker.main import WorkerService, main
-
-__all__ = ["WorkerService", "main"]
+Run with ``python -m kontexa.worker.main``. Nothing is imported here so that module runs
+cleanly as ``__main__``.
+"""

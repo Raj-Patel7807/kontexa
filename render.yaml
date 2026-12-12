@@ -6,7 +6,7 @@ services:
       dockerContext: .
       plan: starter
       healthCheckPath: /ready
-      preDeployCommand: uv run alembic upgrade head
+      preDeployCommand: alembic upgrade head
       envVars:
           - key: APP_ENV
             value: production
@@ -48,7 +48,7 @@ services:
       runtime: docker
       dockerfilePath: ./infrastructure/docker/backend.Dockerfile
       dockerContext: .
-      dockerCommand: uv run python -m kontexa.worker.main
+      dockerCommand: python -m kontexa.worker.main
       plan: starter
       envVars:
           - key: APP_ENV
