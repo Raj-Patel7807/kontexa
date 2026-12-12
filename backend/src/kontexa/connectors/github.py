@@ -333,7 +333,7 @@ class GitHubConnector(BaseConnector):
         self, payload: bytes, signature_header: str | None, secret: str
     ) -> bool:
         """Validate GitHub X-Hub-Signature-256 HMAC digest."""
-        if not signature_header:
+        if not secret or not signature_header:
             return False
 
         # Format: sha256=<hex_digest>

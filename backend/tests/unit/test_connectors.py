@@ -101,6 +101,10 @@ def test_github_webhook_hmac_signature_validation() -> None:
     # Missing header fails
     assert connector.validate_webhook_signature(payload, None, secret) is False
 
+    # Regression: with no secret configured, an empty-key HMAC used to be accepted.
+    empty_key_sig = "sha256=" + hmac.new(b"", payload, hashlib.sha256).hexdigest()
+    assert connector.validate_webhook_signature(payload, empty_key_sig, "") is False
+
 
 # ---------------------------------------------------------------------------
 # Connector Domain Service & In-Memory Database Tests
@@ -338,3 +342,39 @@ async def test_connector_oauth_rejects_forged_or_foreign_state() -> None:
                 provider=provider,
                 payload=OAuthCallbackRequest(code="c", state=state),
             )
+
+
+def test_github_push_webhook_route_queues_sync() -> None:
+    """Signed push events reach the sync service; unsigned or malformed ones are refused."""
+    import json
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from fastapi.testclient import TestClient
+
+    from kontexa.api.deps import get_repository_sync_service
+    from kontexa.main import create_app
+
+    secret = "whsec"
+    sync = MagicMock()
+    sync.enqueue_for_push = AsyncMock(return_value=1)
+    app = create_app(Settings(_env_file=None, app_env="test"))  # type: ignore[call-arg]
+    app.dependency_overrides[get_repository_sync_service] = lambda: sync
+    client = TestClient(app)
+
+    def post(body: bytes, sig_secret: str | None) -> object:
+        headers = {"X-GitHub-Event": "push"}
+        if sig_secret is not None:
+            digest = hmac.new(sig_secret.encode(), body, hashlib.sha256).hexdigest()
+            headers["X-Hub-Signature-256"] = f"sha256={digest}"
+        return client.post("/api/v1/webhooks/github", content=body, headers=headers)
+
+    event = json.dumps({"ref": "refs/heads/main", "repository": {"full_name": "o/r"}}).encode()
+    with patch("kontexa.api.connectors.default_settings") as settings:
+        settings.github_webhook_secret = secret
+        assert post(event, None).status_code == 401  # type: ignore[attr-defined]
+        assert post(event, "wrong").status_code == 401  # type: ignore[attr-defined]
+        assert post(b"not json", secret).status_code == 400  # type: ignore[attr-defined]
+        ok = post(event, secret)
+        assert ok.status_code == 200  # type: ignore[attr-defined]
+        assert ok.json() == {"status": "accepted", "queued": 1}  # type: ignore[attr-defined]
+    sync.enqueue_for_push.assert_awaited_once_with("o/r", "refs/heads/main")

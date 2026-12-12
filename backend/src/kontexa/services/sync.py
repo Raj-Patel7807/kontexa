@@ -132,8 +132,40 @@ class RepositorySyncService:
         repository = await self._get_repository(workspace_id, repository_id, project_id)
         integration = await self._get_integration(repository)
 
+        return await self._enqueue(repository, integration, force_reindex, trigger, user_id)
+
+    async def enqueue_for_push(self, repo_full_name: str, ref: str) -> int:
+        """Queue syncs for every linked copy of a repository after a push to its default branch.
+
+        Duplicate or out-of-order deliveries are harmless: an already queued job is reused,
+        and a sync always indexes the branch's latest commit, never the pushed one.
+        """
+        stmt = select(Repository).where(
+            Repository.full_name == repo_full_name,
+            Repository.deleted_at.is_(None),
+        )
+        queued = 0
+        for repository in (await self.db.execute(stmt)).scalars().all():
+            if ref != f"refs/heads/{repository.default_branch}":
+                continue
+            try:
+                integration = await self._get_integration(repository)
+            except ResourceNotFoundError:
+                continue
+            await self._enqueue(repository, integration, False, "webhook", None)
+            queued += 1
+        return queued
+
+    async def _enqueue(
+        self,
+        repository: Repository,
+        integration: Integration,
+        force_reindex: bool,
+        trigger: str,
+        user_id: uuid.UUID | None,
+    ) -> SyncJobResponse:
         active_query = select(SyncJob).where(
-            SyncJob.workspace_id == workspace_id,
+            SyncJob.workspace_id == repository.workspace_id,
             SyncJob.job_type == REPO_SYNC_JOB,
             SyncJob.status.in_(["pending", "running"]),
         )
@@ -143,8 +175,8 @@ class RepositorySyncService:
                 return self._job_response(job)
 
         sync_job = SyncJob(
-            workspace_id=workspace_id,
-            project_id=project_id,
+            workspace_id=repository.workspace_id,
+            project_id=repository.project_id,
             integration_id=integration.id,
             job_type=REPO_SYNC_JOB,
             status="pending",
@@ -154,7 +186,7 @@ class RepositorySyncService:
                 "repository_id": str(repository.id),
                 "repo_name": repository.full_name,
                 "force_reindex": force_reindex,
-                "requested_by": str(user_id),
+                "requested_by": str(user_id) if user_id else None,
             },
         )
         self.db.add(sync_job)

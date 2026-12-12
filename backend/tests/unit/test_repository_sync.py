@@ -278,3 +278,45 @@ async def test_repository_indexing_lifecycle_and_provenance() -> None:
     assert job_res_2.records_processed == 0  # Zero re-indexed records
     # Database document count should not duplicate
     assert len(session.documents) == 2
+
+
+async def test_push_webhook_queues_each_linked_copy_once() -> None:
+    """Push to the default branch queues one job per linked repository; repeats are reused."""
+    session = MockSyncSession()
+    copies = []
+    for _ in range(2):
+        ws_id, project_id = uuid.uuid4(), uuid.uuid4()
+        session.add(Workspace(id=ws_id, name="WS"))
+        integration = Integration(
+            workspace_id=ws_id,
+            type="github",
+            config={"encrypted_token": encrypt_token("t")},
+            enabled=True,
+        )
+        session.add(integration)
+        repo = Repository(
+            workspace_id=ws_id,
+            project_id=project_id,
+            integration_id=integration.id,
+            remote_id="1",
+            name="core",
+            full_name="kontexa/core",
+            default_branch="main",
+            status="indexed",
+        )
+        session.add(repo)
+        copies.append(repo)
+
+    service = RepositorySyncService(
+        db=session,  # type: ignore[arg-type]
+        ws_service=WorkspaceService(db=session),  # type: ignore[arg-type]
+    )
+    assert await service.enqueue_for_push("kontexa/core", "refs/heads/feature") == 0
+    assert await service.enqueue_for_push("kontexa/core", "refs/heads/main") == 2
+    assert len(session.sync_jobs) == 2
+    assert {j.trigger for j in session.sync_jobs.values()} == {"webhook"}
+    assert all(r.status == "queued" for r in copies)
+
+    # Duplicate delivery reuses the pending jobs instead of adding more.
+    await service.enqueue_for_push("kontexa/core", "refs/heads/main")
+    assert len(session.sync_jobs) == 2
