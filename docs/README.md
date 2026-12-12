@@ -18,7 +18,7 @@ To prevent divergence between written documentation and actual system capabiliti
 
 ## 2. Status Label Definitions
 
-Every capability described in the documentation is labeled with one of four statuses:
+Every capability is labeled with one of these statuses (see FEATURE_STATUS.md for the current set):
 
 - **`Implemented`**: Fully operational in code, reachable via user interface or active API endpoints, verified by automated tests.
 - **`Partial`**: Scaffolding, database schema, or infrastructure components exist in the repository, but user-facing or complete end-to-end workflows are not yet functional or fully wired.
@@ -36,14 +36,15 @@ For the definitive audit matrix, see [FEATURE_STATUS.md](FEATURE_STATUS.md).
 - [PRD.md](PRD.md) — Product requirements, user personas, problem statement, core workflows, and MVP acceptance criteria.
 - [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) — Release definition, MVP acceptance checklist, Definition of Done, and deferred scope.
 - [ROADMAP.md](ROADMAP.md) — Sequenced 28-sprint implementation plan and connector phases.
-- [FEATURE_STATUS.md](FEATURE_STATUS.md) — Truthful status matrix for every system feature with codebase evidence.
+- [FEATURE_STATUS.md](FEATURE_STATUS.md) — Verified status of every major feature, with evidence.
+- [ENDGAME_AUDIT.md](ENDGAME_AUDIT.md) — Baseline audit: architecture, validation results, risks, implementation order.
 
 ### Architecture & Design
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System boundaries, container structure, modular monolith design, and Mermaid diagrams.
 - [FLOW.md](FLOW.md) — Sequence and flow diagrams for current health checks and planned product workflows.
 - [DATABASE.md](DATABASE.md) — Relational schema, 18 SQLAlchemy models, pgvector indexing, and tenancy integrity.
-- [DECISIONS.md](DECISIONS.md) — Architecture Decision Records (ADRs) explaining key technical choices and trade-offs.
+- [decision.md](decision.md) — Decision log (ADRs) explaining key technical choices and trade-offs.
 
 ### Engineering Standards & Contracts
 
@@ -54,5 +55,5 @@ For the definitive audit matrix, see [FEATURE_STATUS.md](FEATURE_STATUS.md).
 
 ### Operations & Development
 
-- [development/setup.md](development/setup.md) — Step-by-step developer setup for Linux, macOS, and Windows.
-- [development/testing.md](development/testing.md) — Testing commands, CI workflows, and verification standards.
+- [DEVELOPMENT.md](DEVELOPMENT.md) — Local setup, running the stack, verification commands and CI.
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Render, Vercel and Aiven deployment.

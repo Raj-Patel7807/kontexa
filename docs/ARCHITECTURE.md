@@ -3,7 +3,7 @@
 **System**: Kontexa — AI Software Engineering Workspace  
 **Architecture Style**: Modular Monolith with Asynchronous Background Worker  
 **Document Version**: 2.0.0  
-**Source of Truth**: [docs/README.md](README.md) · [docs/DECISIONS.md](DECISIONS.md) · [docs/PRD.md](PRD.md)
+**Source of Truth**: [docs/README.md](README.md) · [docs/decision.md](decision.md) · [docs/PRD.md](PRD.md)
 
 ---
 

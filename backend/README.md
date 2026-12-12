@@ -14,7 +14,7 @@ uv run uvicorn kontexa.main:app --reload --port 8000
 ```
 
 Run from the `backend/` directory. For the complete environment setup, see
-[docs/development/setup.md](../docs/development/setup.md).
+[docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
 
 ## Database changes
 

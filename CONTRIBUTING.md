@@ -82,5 +82,5 @@ make build
 
 1. Keep pull requests focused on a single logical change or vertical slice.
 2. Ensure database migrations are reversible and tested.
-3. Update relevant documentation in `docs/` (including `docs/FEATURE_STATUS.md` and `docs/DECISIONS.md` when applicable).
+3. Update relevant documentation in `docs/` (including `docs/FEATURE_STATUS.md` and `docs/decision.md` when applicable).
 4. Verify all GitHub Actions CI checks are passing.

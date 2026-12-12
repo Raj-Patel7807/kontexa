@@ -15,7 +15,7 @@ npm run dev
 ```
 
 By default, the rewrite targets `http://localhost:8000`. Set `BACKEND_URL` in `frontend/.env` to
-use another backend address. See [docs/development/setup.md](../docs/development/setup.md) for the
+use another backend address. See [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the
 full local stack instructions.
 
 ## Verification

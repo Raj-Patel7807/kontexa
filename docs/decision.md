@@ -167,3 +167,36 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: Explicit contract boundaries, straightforward router modularity in FastAPI, clear deprecation path for future breaking changes.
     - _Negative_: URL paths include explicit version segments.
+
+---
+
+## ADR-016: Tests Never Load the Local `.env`
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: `Settings` reads `backend/.env`. A developer `.env` with production values made every test module fail at import, and real provider keys made tests attempt network calls.
+- **Decision**: `KONTEXA_ENV_FILE` sets the dotenv path (default `.env`; empty disables it). `tests/conftest.py` sets it to empty, so tests depend only on code defaults and explicit test values.
+- **Consequences**:
+    - _Positive_: The suite gives the same result on every machine and in CI, and never uses real credentials.
+    - _Negative_: A test that needs a setting must pass it explicitly.
+
+---
+
+## ADR-017: Keep Next.js and the Modular Monolith for the Endgame
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: The endgame audit asked whether to move the frontend to React/Vite or to split the backend.
+- **Decision**: Keep both. The Next.js app already builds and deploys on Vercel, and a migration would cost time without fixing any identified problem. The backend's issues (in-memory task state, idle worker, simulated sandbox) are fixed inside the monolith.
+- **Consequences**:
+    - _Positive_: Effort goes into real gaps instead of rewrites.
+    - _Negative_: None significant at this project's scale.
+
+---
+
+## ADR-018: One Audit Document Instead of Per-Topic Reports
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Sixteen small audit/report files overlapped and several claimed results the code does not support.
+- **Decision**: Keep the verified baseline in `docs/ENDGAME_AUDIT.md` and feature truth in `docs/FEATURE_STATUS.md`. Do not add new report files per sprint.
+- **Consequences**:
+    - _Positive_: Fewer places to keep in sync; less stale information.
+    - _Negative_: Historical reports are only available from git history.

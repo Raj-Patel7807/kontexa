@@ -3,20 +3,18 @@
 **Kontexa** is an AI Software Engineering Workspace designed to unify context across a developer's engineering ecosystem — code, documentation, communication, and project management — and assist engineers in understanding, investigating, and performing development tasks with evidence and human control.
 
 > [!IMPORTANT]
-> **Current Status Notice**: Kontexa is currently in active foundational development. The repository contains a production-ready application foundation (FastAPI modular monolith, 18-table SQLAlchemy 2.0 / Alembic database schema with pgvector, Redis health verification, Docker Compose stack, CI pipelines, and a Next.js 16 frontend landing page). Core product capabilities such as authentication, workspace management, streamed chat, document ingestion/RAG, GitHub repository intelligence, and sandboxed task execution are **Planned** across upcoming sprints.
+> **Current status:** auth, workspaces, streaming chat, knowledge retrieval with citations, code
+> intelligence and developer workflows work and are tested. Agent execution, the background
+> worker and connecting GitHub/Linear from the UI are only partly finished, and production
+> deployment has not been verified. See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) and
+> [docs/ENDGAME_AUDIT.md](docs/ENDGAME_AUDIT.md).
 
 ---
 
-## Status Classification
+## Feature Status
 
-To maintain absolute transparency between documentation and actual implementation, Kontexa strictly enforces four status labels across all documentation:
-
-- **`Implemented`**: Fully operational in code, reachable via user interface or active API endpoints, covered by passing automated tests.
-- **`Partial`**: Scaffolding, database models, or infrastructure components exist in the repository, but user-facing or end-to-end workflows are incomplete.
-- **`Planned`**: Designed in PRD and Roadmap; no working user-reachable implementation exists yet.
-- **`Deprecated`**: Superseded or removed legacy artifacts.
-
-For a full granular status breakdown of all features, see [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md).
+Features are labeled `Implemented`, `Partial`, `Missing` or `Blocked`, based on the code and
+passing tests rather than on plans. See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md).
 
 ---
 
@@ -27,10 +25,13 @@ kontexa/
 ├── backend/                 # FastAPI modular monolith API, models, migrations & tests
 │   ├── migrations/          # Alembic schema migrations (source of truth for DB schema)
 │   ├── src/kontexa/         # Core application package
-│   │   ├── api/             # API routes (health endpoints active)
-│   │   ├── core/            # App configuration and health services
-│   │   └── database/        # Async SQLAlchemy session, Redis client, and 18 ORM models
-│   └── tests/               # Pytest suite (unit & integration: 89 passed tests)
+│   │   ├── api/             # FastAPI routers
+│   │   ├── services/        # Domain logic (auth, workspaces, chat, knowledge, agent, ...)
+│   │   ├── ai/              # Provider gateway (mock, OpenAI, Gemini)
+│   │   ├── core/            # Config, security, logging, middleware
+│   │   ├── database/        # SQLAlchemy models (25 tables), session, Redis client
+│   │   └── worker/          # Background worker process
+│   └── tests/               # Pytest suite (unit & integration)
 ├── frontend/                # Next.js 16 App Router web interface (React 19, TypeScript, Tailwind CSS v4)
 ├── infrastructure/          # Docker & database provisioning assets
 │   ├── database/            # Standalone SQL bootstrap script (Aiven reference)
@@ -82,7 +83,7 @@ cd ../frontend && npm install
 ### 3. Start Local Containerized Services
 
 ```bash
-# Start PostgreSQL (with pgvector), Redis, Backend, and Frontend
+# Start PostgreSQL (with pgvector), Redis, Backend, Worker, and Frontend
 make up
 
 # Or via Docker Compose directly:
@@ -125,9 +126,10 @@ uv run pytest
 cd frontend
 npm run lint
 npm run typecheck
-npm test
 npm run build
 ```
+
+Full setup and verification details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ---
 
@@ -138,19 +140,20 @@ Comprehensive documentation is maintained in the [`docs/`](docs/README.md) direc
 - **Product Specifications**:
     - [PRD (Product Requirements Document)](docs/PRD.md)
     - [Roadmap (28-Sprint Sequence)](docs/ROADMAP.md)
-    - [Feature Status Audit Matrix](docs/FEATURE_STATUS.md)
+    - [Feature Status](docs/FEATURE_STATUS.md)
+    - [Endgame Audit](docs/ENDGAME_AUDIT.md)
 - **Architecture & System Design**:
     - [System Architecture](docs/ARCHITECTURE.md)
     - [System & Product Flows](docs/FLOW.md)
     - [Database Architecture & Schema](docs/DATABASE.md)
-    - [Architecture Decision Records (ADRs)](docs/DECISIONS.md)
+    - [Decision Log](docs/decision.md)
 - **Engineering & Operations**:
     - [API Specification](docs/API.md)
     - [Code Rules & Standards](docs/CODE_RULES.md)
     - [Security Architecture & Threat Model](docs/SECURITY.md)
     - [Configuration Reference](docs/CONFIGURATION.md)
-    - [Local Development Setup](docs/development/setup.md)
-    - [Testing Guide](docs/development/testing.md)
+    - [Development Guide](docs/DEVELOPMENT.md)
+    - [Deployment](docs/DEPLOYMENT.md)
 
 ---
 
