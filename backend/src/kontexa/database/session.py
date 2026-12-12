@@ -15,6 +15,8 @@ engine = create_async_engine(
     future=True,
     pool_size=settings.database_pool_size,
     max_overflow=settings.database_max_overflow,
+    # Managed Postgres and proxies close idle connections; test each one on checkout.
+    pool_pre_ping=True,
     connect_args=settings.database_connect_args,
 )
 
