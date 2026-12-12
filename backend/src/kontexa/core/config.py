@@ -4,6 +4,7 @@ Enforces typed configuration loading from environment variables,
 with strict fail-fast validation for production environments.
 """
 
+import os
 import ssl
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,8 @@ class Settings(BaseSettings):
     """Application settings class loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # KONTEXA_ENV_FILE overrides the dotenv path; an empty value disables it (tests).
+        env_file=os.environ.get("KONTEXA_ENV_FILE", ".env") or None,
         env_file_encoding="utf-8",
         extra="ignore",
     )

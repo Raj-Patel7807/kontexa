@@ -7,6 +7,11 @@ from unittest.mock import Mock, patch
 from kontexa.core.config import Settings
 
 
+def test_tests_do_not_load_local_dotenv() -> None:
+    """A developer's backend/.env must never leak production values into the test run."""
+    assert Settings.model_config.get("env_file") is None
+
+
 def test_default_settings_load_without_error() -> None:
     """Verify Settings instantiates with default values when no env vars are set."""
     s = Settings(
