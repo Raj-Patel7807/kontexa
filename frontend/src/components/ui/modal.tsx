@@ -58,14 +58,14 @@ export function Modal({ isOpen, onClose, title, description, children }: ModalPr
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-black/70" aria-hidden="true" onClick={onClose} />
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" aria-hidden="true" onClick={onClose} />
             <div
                 ref={panelRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
                 tabIndex={-1}
-                className="relative z-10 w-full max-w-md rounded-xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl"
+                className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900/95 p-5 shadow-pop animate-scale-in focus:outline-none"
             >
                 <div className="flex items-start justify-between gap-4">
                     <div>

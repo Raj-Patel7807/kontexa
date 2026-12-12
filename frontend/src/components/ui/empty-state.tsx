@@ -17,8 +17,8 @@ export function EmptyState({
     icon,
 }: EmptyStateProps) {
     return (
-        <div className="flex flex-col items-center justify-center p-8 text-center rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-800/80 text-indigo-400 mb-3">
+        <div className="relative overflow-hidden flex flex-col items-center justify-center px-8 py-12 text-center rounded-2xl border border-dashed border-white/10 bg-white/[0.015] animate-fade-in">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-300 shadow-[0_0_32px_-6px_rgb(99_102_241/0.6)] mb-4">
                 {icon || (
                     <svg
                         className="h-6 w-6"
@@ -38,7 +38,7 @@ export function EmptyState({
             <h3 className="text-base font-semibold text-zinc-200 mb-1">
                 {title}
             </h3>
-            <p className="text-xs text-zinc-400 max-w-sm mb-4">
+            <p className="text-sm text-zinc-400 max-w-sm mb-5 leading-relaxed">
                 {description}
             </p>
             {actionLabel && onAction && (

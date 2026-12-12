@@ -10,3 +10,5 @@ export * from "./page-header";
 export * from "./code-block";
 export * from "./toast";
 export * from "./alert";
+export * from "./card";
+export * from "./icons";
