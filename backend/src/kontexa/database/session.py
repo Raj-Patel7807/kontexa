@@ -35,12 +35,17 @@ class Base(DeclarativeBase):
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency provider yielding an asynchronous SQLAlchemy database session."""
+    """Yield a session per request: commit if the request succeeds, roll back if it fails.
+
+    Services may still commit earlier themselves; this guarantees flushed work is not lost.
+    """
     async with AsyncSessionLocal() as session:
         try:
             yield session
-        finally:
-            await session.close()
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
 
 
 async def check_database_connection() -> None:
