@@ -45,6 +45,9 @@ coverage/
 .ds_store
 Thumbs.db
 
+# Uploaded documents written by the local storage adapter (user data)
+backend/data/
+
 # Docker & OS artifacts
 *.log
 docker-volumes/
