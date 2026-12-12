@@ -27,8 +27,11 @@ class TestGeminiProvider:
         gateway = AIGateway(settings=s)
         assert "gemini" in gateway._providers
         assert isinstance(gateway._providers["gemini"], GeminiProvider)
-        assert get_model_spec("gemini-2.0-flash").provider == "gemini"
-        assert get_model_spec("text-embedding-004").embedding_dimensions == 768
+        assert get_model_spec("gemini-3.6-flash").provider == "gemini"
+        assert get_model_spec("gemini-embedding-2").embedding_dimensions == 1536
+        # Gemini selected: the defaults must be Gemini models, not the OpenAI ids.
+        assert s.ai_default_chat_model == "gemini-3.6-flash"
+        assert s.ai_default_embedding_model == "gemini-embedding-2"
 
     def test_production_requires_gemini_key_when_gemini_selected(self) -> None:
         with pytest.raises(ValueError, match="GEMINI_API_KEY"):
@@ -50,7 +53,7 @@ class TestGeminiProvider:
         provider = GeminiProvider(api_key=None)
         req = LLMRequest(
             messages=[LLMMessage(role="user", content="Hello")],
-            model="gemini-2.0-flash",
+            model="gemini-3.6-flash",
         )
         with pytest.raises(AIAuthenticationError):
             await provider.complete(req)
@@ -85,7 +88,7 @@ class TestGeminiProvider:
                     LLMMessage(role="system", content="Be concise."),
                     LLMMessage(role="user", content="Hi"),
                 ],
-                model="gemini-2.0-flash",
+                model="gemini-3.6-flash",
             )
         )
         assert res.content == "Hello from Gemini!"
@@ -97,18 +100,46 @@ class TestGeminiProvider:
         mock_resp = MagicMock(spec=httpx.Response)
         mock_resp.status_code = 200
         mock_resp.json.return_value = {
-            "embeddings": [{"values": [0.1, 0.2, 0.3]}, {"values": [0.4, 0.5, 0.6]}]
+            "embeddings": [{"values": [3.0, 4.0] + [0.0] * 1534}, {"values": [1.0] * 1536}]
         }
         mock_client = MagicMock(spec=httpx.AsyncClient)
         mock_client.post = AsyncMock(return_value=mock_resp)
 
         provider = GeminiProvider(api_key="test-key", http_client=mock_client)
         res = await provider.embed(
-            EmbeddingRequest(texts=["alpha", "beta"], model="text-embedding-004")
+            EmbeddingRequest(texts=["alpha", "beta"], model="gemini-embedding-2")
         )
         assert res.provider == "gemini"
-        assert len(res.embeddings) == 2
-        assert res.embeddings[0] == [0.1, 0.2, 0.3]
+        assert res.dimensions == 1536
+        assert res.embeddings[0][:2] == [0.6, 0.8]  # normalised to unit length
+        sent = mock_client.post.call_args.kwargs["json"]["requests"]
+        assert {r["outputDimensionality"] for r in sent} == {1536}
+
+    @pytest.mark.asyncio
+    async def test_embedding_size_must_match_the_vector_column(self) -> None:
+        from kontexa.ai.exceptions import AIProviderError
+        from kontexa.ai.providers.gemini import EMBEDDING_DIMENSIONS
+        from kontexa.database.models.documents import EMBEDDING_DIMENSION
+
+        assert EMBEDDING_DIMENSIONS == EMBEDDING_DIMENSION
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"embeddings": [{"values": [0.1] * 768}]}
+        mock_client = MagicMock(spec=httpx.AsyncClient)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        provider = GeminiProvider(api_key="test-key", http_client=mock_client)
+        with pytest.raises(AIProviderError):
+            await provider.embed(EmbeddingRequest(texts=["a"]))
+
+    def test_explicit_model_settings_are_kept(self) -> None:
+        s = Settings(
+            _env_file=None,
+            app_env="test",
+            ai_default_provider="gemini",
+            ai_default_chat_model="gemini-3.8-flash",
+        )
+        assert s.ai_default_chat_model == "gemini-3.8-flash"
+        assert s.ai_default_embedding_model == "gemini-embedding-2"
 
 
 class TestGeminiCredentialHandling:

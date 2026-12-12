@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -24,6 +25,20 @@ from kontexa.ai.models import calculate_token_cost
 logger = logging.getLogger(__name__)
 
 
+# Current stable models (Google's deprecations table, checked 2026-12-12). gemini-2.0-flash and
+# text-embedding-004 are shut down. Override with GEMINI_MODEL / GEMINI_EMBEDDING_MODEL.
+DEFAULT_CHAT_MODEL = "gemini-3.6-flash"
+DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2"
+# Must match the vector(1536) column in document_chunks; 1536 is a supported Gemini size.
+EMBEDDING_DIMENSIONS = 1536
+
+
+def _unit(vector: list[float]) -> list[float]:
+    """L2-normalise: Gemini only guarantees unit length for the full 3072-d output."""
+    norm = math.sqrt(sum(x * x for x in vector))
+    return [x / norm for x in vector] if norm else vector
+
+
 class GeminiProvider(BaseAIProvider):
     """Production provider adapter communicating with Google Gemini REST endpoints."""
 
@@ -33,7 +48,9 @@ class GeminiProvider(BaseAIProvider):
         api_base: str = "https://generativelanguage.googleapis.com/v1beta",
         default_timeout: float = 30.0,
         http_client: httpx.AsyncClient | None = None,
+        embedding_dimensions: int = EMBEDDING_DIMENSIONS,
     ) -> None:
+        self._embedding_dimensions = embedding_dimensions
         self._api_key = api_key
         self._api_base = api_base.rstrip("/")
         self._default_timeout = default_timeout
@@ -72,7 +89,7 @@ class GeminiProvider(BaseAIProvider):
     async def complete(self, request: LLMRequest) -> LLMResponse:
         """Execute a non-streaming Gemini generateContent completion."""
         api_key = self._require_api_key()
-        model = request.model or "gemini-2.0-flash"
+        model = request.model or DEFAULT_CHAT_MODEL
         system_instruction, contents = self._build_contents(request)
 
         payload: dict[str, Any] = {
@@ -151,7 +168,7 @@ class GeminiProvider(BaseAIProvider):
     async def stream_chat(self, request: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
         """Stream incremental token chunks from Gemini streamGenerateContent SSE."""
         api_key = self._require_api_key()
-        model = request.model or "gemini-2.0-flash"
+        model = request.model or DEFAULT_CHAT_MODEL
         system_instruction, contents = self._build_contents(request)
 
         payload: dict[str, Any] = {
@@ -205,12 +222,16 @@ class GeminiProvider(BaseAIProvider):
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
         """Generate dense vector embeddings using Gemini batchEmbedContents."""
         api_key = self._require_api_key()
-        model = request.model or "text-embedding-004"
+        model = request.model or DEFAULT_EMBEDDING_MODEL
         url = f"{self._api_base}/models/{model}:batchEmbedContents"
         headers = {"x-goog-api-key": api_key}
         payload = {
             "requests": [
-                {"model": f"models/{model}", "content": {"parts": [{"text": text}]}}
+                {
+                    "model": f"models/{model}",
+                    "content": {"parts": [{"text": text}]},
+                    "outputDimensionality": self._embedding_dimensions,
+                }
                 for text in request.texts
             ]
         }
@@ -244,8 +265,13 @@ class GeminiProvider(BaseAIProvider):
                 provider=self.provider_name,
             )
 
-        embeddings = [item["values"] for item in data.get("embeddings", [])]
-        dims = len(embeddings[0]) if embeddings else 768
+        embeddings = [_unit(item["values"]) for item in data.get("embeddings", [])]
+        if any(len(vector) != self._embedding_dimensions for vector in embeddings):
+            raise AIProviderError(
+                message=f"Gemini returned embeddings that are not {self._embedding_dimensions}-d.",
+                provider=self.provider_name,
+            )
+        dims = self._embedding_dimensions
         return EmbeddingResponse(
             embeddings=embeddings,
             model=model,

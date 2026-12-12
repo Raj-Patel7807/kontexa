@@ -85,8 +85,12 @@ class Settings(BaseSettings):
         description="Google Gemini API key (server-side only)",
     )
     gemini_model: str = Field(
-        default="gemini-2.0-flash",
-        description="Default Google Gemini chat model identifier",
+        default="gemini-3.6-flash",
+        description="Gemini chat model used when AI_DEFAULT_PROVIDER=gemini",
+    )
+    gemini_embedding_model: str = Field(
+        default="gemini-embedding-2",
+        description="Gemini embedding model used when AI_DEFAULT_PROVIDER=gemini (1536-d)",
     )
     gemini_api_base: str = Field(
         default="https://generativelanguage.googleapis.com/v1beta",
@@ -213,6 +217,16 @@ class Settings(BaseSettings):
         default="http://localhost:3000/auth/github/callback",
         description="Authorized OAuth redirect URI for GitHub user login",
     )
+
+    @model_validator(mode="after")
+    def use_provider_model_defaults(self) -> "Settings":
+        """With Gemini selected, default to Gemini models instead of the OpenAI model ids."""
+        if self.ai_default_provider == "gemini":
+            if "ai_default_chat_model" not in self.model_fields_set:
+                self.ai_default_chat_model = self.gemini_model
+            if "ai_default_embedding_model" not in self.model_fields_set:
+                self.ai_default_embedding_model = self.gemini_embedding_model
+        return self
 
     @model_validator(mode="after")
     def validate_production_invariants(self) -> "Settings":
