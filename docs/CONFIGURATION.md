@@ -20,7 +20,7 @@ Managed via `kontexa.core.config.Settings` using Pydantic Settings:
 | :----------------------------- | :---------- | :--------------------------- | :------: | :-------------------------------------------------------------------------------------------------- |
 | `APP_NAME`                     | `str`       | `"Kontexa Backend"`          |    No    | Human-readable application identifier.                                                              |
 | `APP_VERSION`                  | `str`       | `"0.1.0"`                    |    No    | Deployed application version.                                                                       |
-| `APP_ENV`                      | `str`       | `"development"`              |    No    | Execution environment (`development`, `staging`, `production`).                                     |
+| `APP_ENV`                      | `str`       | `"development"`              |    No    | `development`, `staging`, `production` or `test`. Canned connector responses exist only in `test`. |
 | `DEBUG`                        | `bool`      | `false`                      |    No    | Debug mode toggle (enables SQLAlchemy echo).                                                        |
 | `LOG_LEVEL`                    | `str`       | `"INFO"`                     |    No    | Logging severity level (`DEBUG`, `INFO`, `WARNING`, `ERROR`).                                       |
 | `HOST`                         | `str`       | `"0.0.0.0"`                  |    No    | Server network bind address.                                                                        |
@@ -33,6 +33,9 @@ Managed via `kontexa.core.config.Settings` using Pydantic Settings:
 | `REDIS_URL`                    | `str`       | `"redis://localhost:6379/0"` |    No    | Redis connection string.                                                                            |
 | `HEALTH_CHECK_TIMEOUT_SECONDS` | `float`     | `2.0`                        |    No    | Maximum time allowed per dependency check before reporting degraded status.                         |
 | `CORS_ORIGINS`                 | `list[str]` | `["http://localhost:3000"]`  |    No    | JSON list of trusted browser origin URLs allowed for CORS.                                          |
+| `KONTEXA_ENV_FILE`             | `str`       | `".env"`                     |    No    | Dotenv file to load; empty disables dotenv loading (the test suite sets this).                       |
+| `AI_DEFAULT_PROVIDER`          | `str`       | `"mock"`                     |    No    | `mock`, `openai` or `gemini`. `mock` is rejected when `APP_ENV=production`.                          |
+| `GITHUB_WEBHOOK_SECRET`        | `str`       | `None`                       |    No    | HMAC secret for GitHub webhooks. When unset, every webhook delivery is rejected.                     |
 
 ---
 

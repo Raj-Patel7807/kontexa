@@ -200,3 +200,47 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: Fewer places to keep in sync; less stale information.
     - _Negative_: Historical reports are only available from git history.
+
+---
+
+## ADR-019: OAuth Transaction State in a Signed HttpOnly Cookie
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Login callbacks received `state`, `expected_state`, nonce and PKCE verifier from the browser, so the state check compared the client's values with themselves. Google ID tokens were decoded without signature checks.
+- **Decision**: `/init` stores state, nonce and verifier in an HMAC-signed, 10-minute HttpOnly cookie scoped to `/api/v1/auth`; `/callback` reads and clears it. Google ID tokens are verified RS256 against Google's JWKS (cached one hour) with `cryptography`, which was already a dependency. Connector OAuth uses the same signed-value helper for its `state`. Redis was not used because it is optional at runtime and a cookie needs no extra infrastructure.
+- **Consequences**:
+    - _Positive_: Login CSRF and forged connector state are rejected; no secrets in `sessionStorage`.
+    - _Negative_: The cookie must reach the API cross-site, so it follows the session cookie's `SameSite`/`Secure` settings.
+
+---
+
+## ADR-020: Canned Integration Responses Only in `APP_ENV=test`
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Connectors and OAuth login returned fabricated tokens, repositories, files and issues whenever credentials were missing, a code started with `mock_`, or (Linear) in every development run. Production could do the same.
+- **Decision**: Canned responses are allowed only when `APP_ENV=test`, which production validation can never be. Elsewhere a missing provider configuration returns `503 CONNECTOR_NOT_CONFIGURED` and missing workspace credentials return `422`. Production also rejects `AI_DEFAULT_PROVIDER=mock`. The test suite runs with `APP_ENV=test`.
+- **Consequences**:
+    - _Positive_: The UI can no longer show fake data as if it were real.
+    - _Negative_: Local development needs real OAuth apps to use connectors. The real HTTP paths are only covered where tests inject an HTTP transport.
+
+---
+
+## ADR-021: Database-Backed Job Queue with `SKIP LOCKED`
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Repository sync ran inside the HTTP request and the worker did nothing. ADR-003 reserved Redis for queues, but Redis is optional here and the `sync_jobs` table already existed.
+- **Decision**: The API inserts `pending` SyncJobs; the worker claims them with `SELECT ... FOR UPDATE SKIP LOCKED`, retries with exponential backoff using a new `run_after` column, dead-letters after three attempts, and resets `running` jobs whose lease (10 minutes) expired. No Celery or Redis queue is added. This supersedes the "job queues" part of ADR-003.
+- **Consequences**:
+    - _Positive_: Durable, transactional, no new infrastructure; several workers are safe.
+    - _Negative_: Polling (2 s idle interval). A sync running longer than the lease could run twice; indexing is incremental, so the second run is harmless but wasted.
+
+---
+
+## ADR-022: Agent Patches Are Generated and Statically Checked, Never Executed
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Agent execution wrote placeholder files and returned hard-coded test output. Running a repository's test command on the API host would execute untrusted code with the server's network and secrets, and the deployment has no container sandbox.
+- **Decision**: On approval the agent generates full new contents for the planned files from the indexed originals, rejects any other path, builds unified diffs, and syntax-checks Python and JSON files by parsing them (bounded repair attempts). The test command is reported as not run. Draft PRs commit the patch to a new branch, and the repository's CI runs the tests there. Task state is persisted in `agent_runs`.
+- **Consequences**:
+    - _Positive_: Nothing untrusted executes on the server; every reported result is real.
+    - _Negative_: No pre-PR test signal. Running tests would need an isolated runner (for example a separate container service), which is out of scope for this project.

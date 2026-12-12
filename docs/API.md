@@ -423,6 +423,52 @@ Post a user message, perform title derivation, and receive assistant response. S
 
 ---
 
+## 2a. Contracts Changed in the Endgame Backend Phase (2026-12-12)
+
+> Section 3 below predates most implementation and is out of date; the OpenAPI schema at
+> `/openapi.json` is authoritative until this document is consolidated.
+
+### OAuth login (`/api/v1/auth/{google,github}/init` and `/callback`)
+
+- `GET .../init` returns only `{"authorization_url": "..."}` and sets an HttpOnly, signed,
+  10-minute `kontexa_oauth_tx` cookie (path `/api/v1/auth`) holding state, nonce and the PKCE
+  verifier. Clients must send requests with credentials.
+- `POST .../callback?code=...&state=...` takes no `expected_*` or `code_verifier` parameters. It
+  reads and clears the cookie, compares `state`, and for Google verifies the ID token signature
+  against Google's JWKS plus `iss`, `aud`, `exp`, `nonce`, `email_verified`.
+- `401` when the cookie is missing, forged or expired, when the state differs, or when the
+  provider is not configured on the server.
+
+### Connector OAuth (`/api/v1/workspaces/{id}/connectors/{provider}/oauth/*`)
+
+- `state` from `oauth/init` is an opaque signed value bound to workspace, user and provider
+  (10 minutes). `oauth/callback` rejects any other value with `422`.
+- Unconfigured providers return `503` with code `CONNECTOR_NOT_CONFIGURED`.
+
+### Repository sync
+
+- `POST /api/v1/workspaces/{ws}/projects/{p}/repositories/{repo}/sync` now returns `202` with a
+  `pending` job (or the already pending/running job for that repository). The worker processes
+  it; poll `GET .../repositories/{repo}/jobs` for `running`, `completed`, `pending` (retry
+  scheduled) or `dead_letter`.
+
+### GitHub webhook (`POST /webhooks/github`, also under `/api/v1`)
+
+- Requires `X-Hub-Signature-256` signed with `GITHUB_WEBHOOK_SECRET`; with no secret configured
+  every delivery is rejected (`401`). `push` events to a linked repository's default branch
+  queue a sync. Response: `{"status": "accepted", "queued": <n>}`; malformed push body `400`.
+
+### Agent tasks and draft PRs
+
+- Tasks are persisted; approving twice returns `403`.
+- Execution generates full file contents and unified diffs (`patches[].new_content`,
+  `patches[].patch_diff`). `test_runs` are static syntax checks (`python-syntax`, `json-syntax`,
+  `not-checked`); the plan's test command is not executed and the summary says so.
+- Draft PR creation commits the patch to a new branch before opening the draft PR; branch names
+  must match `[A-Za-z0-9._/-]{1,200}` without `..`.
+
+---
+
 ## 3. Planned Target Contracts (Sprint 11–28)
 
 ### 3.1 AI Gateway & Provider Contracts (`/api/v1/ai`)

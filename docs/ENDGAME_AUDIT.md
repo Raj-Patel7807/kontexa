@@ -5,6 +5,10 @@ base `main@d91e04a`). Findings are taken from the code and from commands actuall
 older documents disagreed with the code, the code wins. This file replaces the earlier
 one-off audit and report documents (see "Documentation cleanup" below).
 
+This is a baseline snapshot. Backend findings fixed since then are listed in
+[BACKEND_VERIFICATION.md](BACKEND_VERIFICATION.md); current status is in
+[FEATURE_STATUS.md](FEATURE_STATUS.md).
+
 ## 1. Actual architecture
 
 | Layer | Implementation |
