@@ -4,7 +4,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.ai.gateway import AIGateway
@@ -373,6 +373,7 @@ class RepositorySyncService:
                 )
                 self.db.add(version)
                 await self.db.flush()
+                await self._prune_old_chunks(document.id, version.id)
 
                 # Add chunks with exact line range headers
                 for i, c in enumerate(code_chunks):
@@ -390,6 +391,9 @@ class RepositorySyncService:
                     self.db.add(chunk_rec)
 
                 indexed_files_count += 1
+
+            known_paths = (repository.index_metadata or {}).get("blob_shas", {})
+            await self._delete_removed_files(repository, set(known_paths) - set(new_blob_map))
 
             # 8. Update Repository state and provenance
             repository.status = "indexed"
@@ -469,6 +473,28 @@ class RepositorySyncService:
         if not integration or not integration.config or "encrypted_token" not in integration.config:
             raise ResourceNotFoundError("Active GitHub integration credentials not found.")
         return integration
+
+    async def _prune_old_chunks(self, document_id: uuid.UUID, keep_version_id: uuid.UUID) -> None:
+        """Drop chunks of a file's older versions so retrieval only sees current code."""
+        old_versions = select(DocumentVersion.id).where(
+            DocumentVersion.document_id == document_id,
+            DocumentVersion.id != keep_version_id,
+        )
+        await self.db.execute(
+            delete(DocumentChunk).where(DocumentChunk.document_version_id.in_(old_versions))
+        )
+
+    async def _delete_removed_files(self, repository: Repository, paths: set[str]) -> None:
+        """Delete documents (and, by cascade, versions and chunks) of files no longer in Git."""
+        if not paths:
+            return
+        await self.db.execute(
+            delete(Document).where(
+                Document.workspace_id == repository.workspace_id,
+                Document.project_id == repository.project_id,
+                Document.title.in_([f"{repository.name}/{path}" for path in paths]),
+            )
+        )
 
     @staticmethod
     def _job_response(job: SyncJob) -> SyncJobResponse:
