@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui";
+import { ArrowUpIcon, StopIcon } from "@/components/ui";
 
 export interface ComposerProps {
     value: string;
@@ -41,7 +41,7 @@ export function Composer({ value, onChange, onSend, onStop, streaming, disabled,
                 submit();
             }}
         >
-            <div className="flex items-end gap-2 rounded-xl border border-zinc-800 bg-zinc-900 p-2 focus-within:border-zinc-600">
+            <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-zinc-900/80 p-2 shadow-card transition-[border-color,box-shadow] focus-within:border-indigo-500/50 focus-within:shadow-[0_0_0_4px_rgb(99_102_241/0.12)]">
                 <label htmlFor="chat-input" className="sr-only">
                     Message
                 </label>
@@ -60,19 +60,31 @@ export function Composer({ value, onChange, onSend, onStop, streaming, disabled,
                             submit();
                         }
                     }}
-                    className="max-h-[200px] min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:cursor-not-allowed"
+                    className="max-h-[200px] min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed"
                 />
                 {streaming ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={onStop}>
-                        Stop
-                    </Button>
+                    <button
+                        type="button"
+                        onClick={onStop}
+                        aria-label="Stop"
+                        title="Stop generating"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-zinc-800 text-zinc-100 transition-colors hover:bg-zinc-700"
+                    >
+                        <StopIcon className="h-3.5 w-3.5 fill-current" />
+                    </button>
                 ) : (
-                    <Button type="submit" size="sm" disabled={disabled || !value.trim()}>
-                        Send
-                    </Button>
+                    <button
+                        type="submit"
+                        aria-label="Send"
+                        title="Send (Enter)"
+                        disabled={disabled || !value.trim()}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] transition-[opacity,transform,box-shadow] hover:shadow-glow active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+                    >
+                        <ArrowUpIcon className="h-4 w-4" />
+                    </button>
                 )}
             </div>
-            <p className="mt-1.5 px-1 text-xs text-zinc-500">
+            <p className="mt-2 px-1 text-center text-[11px] text-zinc-500">
                 Enter to send · Shift+Enter for a new line. Replies can be wrong; check important details.
             </p>
         </form>

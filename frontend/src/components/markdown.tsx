@@ -100,5 +100,5 @@ function renderBlock(block: Block, key: number): React.ReactNode {
 /** Renders Markdown as React elements only; no HTML from the source is ever interpreted. */
 export function Markdown({ source }: { source: string }) {
     const blocks = React.useMemo(() => parseMarkdown(source), [source]);
-    return <div className="space-y-3 text-sm leading-relaxed text-zinc-200">{blocks.map(renderBlock)}</div>;
+    return <div className="space-y-3 text-[15px] leading-relaxed text-zinc-200">{blocks.map(renderBlock)}</div>;
 }

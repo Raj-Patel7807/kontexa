@@ -18,8 +18,15 @@ import { useQuery } from "@/app/lib/use-query";
 import { Composer } from "@/components/chat/composer";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { MessageList } from "@/components/chat/message-list";
-import { Alert, Button, ConfirmDialog, Input, Modal } from "@/components/ui";
+import { Alert, Button, ChatIcon, ConfirmDialog, Input, Modal, SparklesIcon } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace-provider";
+
+const SUGGESTIONS = [
+    "Explain how a request flows through a FastAPI app",
+    "Write a checklist for reviewing a database migration",
+    "How should I structure retries for a flaky HTTP call?",
+    "Draft a runbook for rolling back a bad release",
+];
 
 function newKey(): string {
     return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -229,44 +236,77 @@ export default function ChatPage() {
 
     return (
         <div className="flex min-h-0 flex-1">
-            <aside aria-label="Conversation history" className="hidden w-64 shrink-0 border-r border-zinc-800/80 lg:block">
+            <aside aria-label="Conversation history" className="hidden w-64 shrink-0 border-r border-white/[0.06] bg-surface/30 lg:block">
                 {list}
             </aside>
             {historyOpen && (
                 <div className="fixed inset-0 z-30 lg:hidden">
-                    <div className="absolute inset-0 bg-black/60" aria-hidden="true" onClick={() => setHistoryOpen(false)} />
-                    <aside aria-label="Conversation history" className="absolute inset-y-0 right-0 w-72 max-w-[85vw] border-l border-zinc-800 bg-surface">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" aria-hidden="true" onClick={() => setHistoryOpen(false)} />
+                    <aside aria-label="Conversation history" className="absolute inset-y-0 right-0 w-72 max-w-[85vw] border-l border-white/[0.06] bg-surface shadow-pop animate-fade-in">
                         {list}
                     </aside>
                 </div>
             )}
 
             <section className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-2">
+                <div className="flex h-12 items-center justify-between gap-2 border-b border-white/[0.06] px-4">
                     <h1 className="truncate text-sm font-medium text-zinc-200">
                         {selected?.title || (selectedId ? "Conversation" : "New chat")}
                     </h1>
                     <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setHistoryOpen(true)}>
+                        <ChatIcon className="h-3.5 w-3.5" />
                         History
                     </Button>
                 </div>
 
                 {showWelcome ? (
-                    <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-                        <h2 className="text-xl font-semibold text-zinc-100">What are you working on?</h2>
+                    <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center animate-slide-up">
+                        <span
+                            aria-hidden="true"
+                            className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow"
+                        >
+                            <SparklesIcon className="h-6 w-6" />
+                        </span>
+                        <h2 className="text-2xl font-semibold tracking-tight text-gradient">What are you working on?</h2>
                         <p className="mt-2 max-w-md text-sm text-zinc-400">
                             Chat answers from the model and this conversation. For answers that cite your
                             uploaded documents, use{" "}
-                            <Link href="/knowledge" className="text-indigo-300 underline underline-offset-2">
+                            <Link href="/knowledge" className="text-indigo-300 underline-offset-2 hover:underline">
                                 Knowledge
                             </Link>
                             .
                         </p>
+                        {canWrite && (
+                            <ul aria-label="Suggestions" className="mt-8 grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+                                {SUGGESTIONS.map((text) => (
+                                    <li key={text}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDraft(text);
+                                                document.getElementById("chat-input")?.focus();
+                                            }}
+                                            className="h-full w-full rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-left text-sm text-zinc-300 transition-[border-color,background-color,transform] hover:-translate-y-px hover:border-white/15 hover:bg-white/[0.04] hover:text-zinc-100"
+                                        >
+                                            {text}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </div>
                 ) : messagesLoading && messages.length === 0 ? (
-                    <p role="status" className="flex-1 p-6 text-sm text-zinc-500">
-                        Loading messages…
-                    </p>
+                    <div role="status" aria-label="Loading messages" className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-8">
+                        <div className="ml-auto h-10 w-2/5 skeleton rounded-2xl" />
+                        <div className="flex gap-3">
+                            <div className="h-7 w-7 skeleton rounded-lg" />
+                            <div className="flex-1 space-y-2">
+                                <div className="h-4 w-full skeleton" />
+                                <div className="h-4 w-4/5 skeleton" />
+                                <div className="h-4 w-3/5 skeleton" />
+                            </div>
+                        </div>
+                    </div>
                 ) : (
                     <MessageList
                         messages={messages}

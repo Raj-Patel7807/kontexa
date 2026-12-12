@@ -5,7 +5,7 @@ import { errorMessage } from "@/app/lib/api";
 import type { DocumentItem } from "@/app/lib/knowledge";
 import { queries } from "@/app/lib/queries";
 import { useQuery } from "@/app/lib/use-query";
-import { Alert, Button, Skeleton } from "@/components/ui";
+import { Alert, Button, ChevronRightIcon, Skeleton, TrashIcon } from "@/components/ui";
 
 export function DocumentDetail({
     workspaceId,
@@ -36,18 +36,19 @@ export function DocumentDetail({
     }, [chunks, highlightChunk]);
 
     return (
-        <section aria-labelledby="doc-heading" className="space-y-4">
+        <section aria-labelledby="doc-heading" className="space-y-4 animate-fade-in">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <button type="button" onClick={onBack} className="mb-1 text-xs text-zinc-400 hover:text-zinc-200">
-                        ← Ask your documents
+                    <button type="button" onClick={onBack} className="mb-1.5 inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200">
+                        <ChevronRightIcon className="h-3.5 w-3.5 rotate-180" />
+                        Ask your documents
                     </button>
                     <h2 id="doc-heading" className="truncate text-base font-semibold">
                         {document.title || document.filename || "Untitled document"}
                     </h2>
                     <p className="text-xs text-zinc-500">
                         {document.source_type}
-                        {document.filename ? ` · ${document.filename}` : ""} · {document.total_chunks} chunks · added{" "}
+                        {document.filename ? ` · ${document.filename}` : ""} · {document.total_chunks} {document.total_chunks === 1 ? "chunk" : "chunks"} · added{" "}
                         {new Date(document.created_at).toLocaleDateString()}
                     </p>
                 </div>
@@ -57,7 +58,9 @@ export function DocumentDetail({
                     onClick={onDelete}
                     disabled={!canDelete}
                     title={canDelete ? undefined : "Only members can delete documents"}
+                    className="hover:border-rose-500/40 hover:text-rose-300"
                 >
+                    <TrashIcon className="h-3.5 w-3.5" />
                     Delete
                 </Button>
             </div>
@@ -79,9 +82,9 @@ export function DocumentDetail({
                         <li
                             key={c.id}
                             id={`chunk-${c.chunk_index}`}
-                            className={`rounded-lg border p-3 ${c.chunk_index === highlightChunk ? "border-indigo-500/70 bg-indigo-950/20" : "border-zinc-800"}`}
+                            className={`rounded-xl border p-4 transition-colors ${c.chunk_index === highlightChunk ? "border-indigo-500/60 bg-indigo-500/[0.06] shadow-[0_0_0_4px_rgb(99_102_241/0.08)]" : "border-white/[0.07] bg-white/[0.015]"}`}
                         >
-                            <p className="mb-1 text-xs text-zinc-500">Chunk {c.chunk_index + 1}</p>
+                            <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Chunk {c.chunk_index + 1}</p>
                             <p className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-zinc-300">{c.content}</p>
                         </li>
                     ))}

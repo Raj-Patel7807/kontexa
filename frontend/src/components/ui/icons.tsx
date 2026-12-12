@@ -130,6 +130,7 @@ export const UsersIcon = make(
     "UsersIcon",
 );
 export const TrashIcon = make(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />, "TrashIcon");
+export const EditIcon = make(<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />, "EditIcon");
 export const XIcon = make(<path d="M6 6l12 12M18 6 6 18" />, "XIcon");
 export const MenuIcon = make(<path d="M4 6h16M4 12h16M4 18h16" />, "MenuIcon");
 export const StopIcon = make(<rect x="6" y="6" width="12" height="12" rx="2" />, "StopIcon");
