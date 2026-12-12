@@ -16,6 +16,8 @@ services:
             value: require
           - key: DATABASE_URL
             sync: false
+          - key: DATABASE_CA_CERT
+            sync: false
           - key: REDIS_URL
             sync: false
           - key: CSRF_SECRET
@@ -35,6 +37,10 @@ services:
           - key: LINEAR_CLIENT_SECRET
             sync: false
           - key: LINEAR_WEBHOOK_SECRET
+            sync: false
+          - key: AI_DEFAULT_PROVIDER
+            value: gemini
+          - key: GEMINI_API_KEY
             sync: false
 
     - type: worker
@@ -56,4 +62,15 @@ services:
           - key: REDIS_URL
             sync: false
           - key: CONNECTOR_ENCRYPTION_KEY
+            sync: false
+          # The worker loads the same validated settings as the API.
+          - key: CSRF_SECRET
+            sync: false
+          - key: CORS_ORIGINS
+            sync: false
+          - key: DATABASE_CA_CERT
+            sync: false
+          - key: AI_DEFAULT_PROVIDER
+            value: gemini
+          - key: GEMINI_API_KEY
             sync: false
