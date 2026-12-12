@@ -451,3 +451,37 @@ def test_stream_denial_is_a_status_code_not_a_broken_stream() -> None:
     assert response.status_code == 403
     assert response.json()["code"] == "PERMISSION_DENIED"
     assert started == []
+
+
+@pytest.mark.asyncio
+async def test_client_disconnect_keeps_prompt_and_drops_partial_reply() -> None:
+    """Closing the stream mid-reply (client gone) stops generation without saving a half answer."""
+    settings = Settings(app_env="development", ai_default_provider="mock")
+    provider = MockAIProvider()
+    provider.set_canned_stream_chunks(["one", " two", " three"])
+    gateway = AIGateway(settings=settings)
+    gateway.register_provider("mock", provider)
+
+    session = MockChatSession()
+    ws_id, conv_id = uuid.uuid4(), uuid.uuid4()
+    session.add(Workspace(id=ws_id, name="WS"))
+    session.add(Conversation(id=conv_id, workspace_id=ws_id, title="t"))
+    service = ConversationService(
+        db=session,  # type: ignore[arg-type]
+        ws_service=WorkspaceService(db=session),  # type: ignore[arg-type]
+        ai_gateway=gateway,
+    )
+
+    stream = service.stream_message(
+        workspace_id=ws_id,
+        conversation_id=conv_id,
+        user_id=uuid.uuid4(),
+        payload=MessageCreateRequest(content="count"),
+    )
+    async for frame in stream:
+        if frame.startswith("event: token"):
+            break
+    await stream.aclose()  # what Starlette does when the client disconnects
+
+    roles = [m.role for m in session.messages.values()]
+    assert roles == [MessageRole.USER]
