@@ -9,15 +9,13 @@ import {
     AgentTaskResponse,
 } from "@/app/lib/tasks";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge } from "@/components/ui";
+import { Badge, Button, PageHeader } from "@/components/ui";
 
-export default function AgentTasksPage() {
+function AgentTasksPageContent() {
     const {
         csrfToken,
         workspace: selectedWorkspace,
-        projects,
         project,
-        selectProject: setSelectedProjectId,
     } = useWorkspace();
     const selectedProjectId = project?.id ?? "";
 
@@ -90,7 +88,7 @@ export default function AgentTasksPage() {
             );
             setSelectedTask(created);
             setSuccessMsg(
-                "Task plan formulated. Review execution steps and plan hash before approval.",
+                "Plan ready. Review the steps before you approve it.",
             );
             await loadTasks(selectedWorkspace.id, selectedProjectId);
         } catch (err: unknown) {
@@ -120,7 +118,7 @@ export default function AgentTasksPage() {
             setSelectedTask(executed);
             setSuccessMsg(
                 executed.status === "completed"
-                    ? "Task completed successfully in isolated sandbox. Verified patches produced."
+                    ? "Patch generated and syntax-checked. Review the diff below."
                     : `Task finished with status: ${executed.status}`,
             );
             await loadTasks(selectedWorkspace.id, selectedProjectId);
@@ -190,49 +188,10 @@ export default function AgentTasksPage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
-                    <div>
-                        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                            <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
-                                🤖
-                            </span>
-                            Agent Tasks &amp; Isolated Execution
-                        </h1>
-                        <p className="text-sm text-zinc-400 mt-1">
-                            Gated development tasks: structured planning,
-                            immutable hash approvals, sandboxed test
-                            verification, and repair loops.
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                            Project:
-                        </label>
-                        <select
-                            value={selectedProjectId}
-                            onChange={(e) => {
-                                setSelectedProjectId(e.target.value);
-                                if (selectedWorkspace)
-                                    loadTasks(
-                                        selectedWorkspace.id,
-                                        e.target.value,
-                                    );
-                            }}
-                            disabled={projects.length === 0}
-                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
-                        >
-                            {projects.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                            {projects.length === 0 && (
-                                <option value="">No projects available</option>
-                            )}
-                        </select>
-                    </div>
-                </div>
+                <PageHeader
+                    title="Agent tasks"
+                    description="Describe a change, review the plan, then approve it. Patches are syntax-checked and never run on the server."
+                />
 
                 {/* Global Notifications */}
                 {errorMsg && (
@@ -266,11 +225,11 @@ export default function AgentTasksPage() {
                             className="p-4 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-3"
                         >
                             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                                Plan New Development Task
+                                New task
                             </h2>
                             <div>
                                 <label className="block text-xs text-zinc-400 mb-1">
-                                    Task Goal *
+                                    Goal *
                                 </label>
                                 <textarea
                                     value={taskGoal}
@@ -285,7 +244,7 @@ export default function AgentTasksPage() {
                             </div>
                             <div>
                                 <label className="block text-xs text-zinc-400 mb-1">
-                                    Target File
+                                    File to change
                                 </label>
                                 <input
                                     type="text"
@@ -299,7 +258,7 @@ export default function AgentTasksPage() {
                             </div>
                             <div>
                                 <label className="block text-xs text-zinc-400 mb-1">
-                                    Test Command
+                                    Suggested test command
                                 </label>
                                 <input
                                     type="text"
@@ -318,7 +277,7 @@ export default function AgentTasksPage() {
                             >
                                 {submitting
                                     ? "Formulating Plan..."
-                                    : "Formulate Plan"}
+                                    : "Create plan"}
                             </Button>
                         </form>
 
@@ -373,28 +332,28 @@ export default function AgentTasksPage() {
                                 <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-lg space-y-1.5 text-xs font-mono">
                                     <div className="flex items-center justify-between">
                                         <span className="text-zinc-400">
-                                            Immutable Plan Hash:
+                                            Plan hash:
                                         </span>
                                         <span className="text-indigo-400 select-all">
                                             {selectedTask.plan.plan_hash}
                                         </span>
                                     </div>
                                     <div className="flex items-center justify-between text-zinc-400">
-                                        <span>Test Command:</span>
+                                        <span>Suggested tests (not run):</span>
                                         <span className="text-zinc-200">
                                             {selectedTask.plan.test_command}
                                         </span>
                                     </div>
                                     <div className="text-[11px] text-zinc-500 pt-1">
-                                        🛡️ {selectedTask.plan.safety_notes}
+                                        {selectedTask.plan.safety_notes}
                                     </div>
                                 </div>
 
                                 {/* Planned Steps */}
                                 <div className="space-y-2">
                                     <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                                        Structured Execution Plan (
-                                        {selectedTask.plan.steps.length} steps)
+                                        Plan ({selectedTask.plan.steps.length}{" "}
+                                        steps)
                                     </h3>
                                     <div className="space-y-2">
                                         {selectedTask.plan.steps.map((st) => (
@@ -424,12 +383,13 @@ export default function AgentTasksPage() {
                                     <div className="p-4 bg-indigo-950/20 border border-indigo-800/40 rounded-xl flex items-center justify-between">
                                         <div>
                                             <div className="text-xs font-semibold text-white">
-                                                Human Verification Gate
+                                                Your approval is required
                                             </div>
                                             <div className="text-[11px] text-zinc-400">
-                                                Approve immutable plan hash to
-                                                authorize execution in isolated
-                                                runner.
+                                                Approving this exact plan lets
+                                                the agent write a patch for the
+                                                planned files. Nothing runs on
+                                                the server.
                                             </div>
                                         </div>
                                         <Button
@@ -442,8 +402,8 @@ export default function AgentTasksPage() {
                                             className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs px-5 py-2"
                                         >
                                             {submitting
-                                                ? "Executing Sandbox..."
-                                                : "Approve & Execute Task"}
+                                                ? "Generating patch…"
+                                                : "Approve and generate patch"}
                                         </Button>
                                     </div>
                                 )}
@@ -453,15 +413,14 @@ export default function AgentTasksPage() {
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between">
                                             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                                                Sandbox Test Outcomes &amp;
-                                                Repair Attempts (
+                                                Syntax checks (
                                                 {selectedTask.test_runs.length})
                                             </h3>
                                             <Badge
                                                 variant="default"
                                                 className="text-[10px] bg-zinc-800 text-zinc-300"
                                             >
-                                                repairs used:{" "}
+                                                retries used:{" "}
                                                 {
                                                     selectedTask.repair_attempts_used
                                                 }
@@ -521,7 +480,7 @@ export default function AgentTasksPage() {
                                                     variant="default"
                                                     className="text-[10px] bg-emerald-950 text-emerald-300 border-emerald-800"
                                                 >
-                                                    Verified &amp; Ready for PR
+                                                    Ready for a draft PR
                                                 </Badge>
                                             )}
                                         </div>
@@ -543,8 +502,8 @@ export default function AgentTasksPage() {
                             </div>
                         ) : (
                             <div className="p-12 text-center bg-zinc-900/30 border border-zinc-800 rounded-xl text-zinc-500 text-sm">
-                                Select a task or formulate a new development
-                                plan above.
+                                Select a task, or describe a change to create
+                                a plan.
                             </div>
                         )}
                     </div>
@@ -552,4 +511,10 @@ export default function AgentTasksPage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function AgentTasksPage() {
+    const { workspace, project } = useWorkspace();
+    return <AgentTasksPageContent key={`${workspace?.id}:${project?.id}`} />;
 }

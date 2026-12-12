@@ -31,8 +31,12 @@ async def check_component(name: str, operation: HealthCheckOperation) -> Compone
         await asyncio.wait_for(operation(), timeout=settings.health_check_timeout_seconds)
     except Exception as error:  # a probe reports failure; it must never raise itself
         latency_ms = round((time.perf_counter() - started_at) * 1000, 2)
+        # Name the error type in the message: the plain-text log format drops `extra` fields.
+        # The error text itself is not logged because it can contain connection details.
         logger.warning(
-            "Dependency health check failed",
+            "Dependency health check failed: %s (%s)",
+            name,
+            type(error).__name__,
             extra={"component": name, "error_type": type(error).__name__},
         )
         return ComponentHealth(status="unavailable", latency_ms=latency_ms)

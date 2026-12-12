@@ -245,7 +245,8 @@ frontend/src/
 │   ├── (app)/                        Signed-in pages: chat, knowledge, connectors, settings,
 │   │                                 code, tasks, pull-requests, workflows, context-graph, tools
 │   └── lib/                          API client, domain clients, query cache, Markdown, SSE parser
-├── components/                       App shell, command menu, feature components, ui/ primitives
+├── components/                       App shell, command menu, brand/ (logo), feature components,
+│                                     ui/ primitives
 └── tests/                            node:test unit tests
 ```
 

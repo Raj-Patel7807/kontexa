@@ -12,15 +12,13 @@ import {
     WorkflowType,
 } from "@/app/lib/workflows";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge } from "@/components/ui";
+import { Badge, Button, CheckIcon, CodeIcon, FileIcon, LayersIcon, PageHeader, SearchIcon } from "@/components/ui";
 
-export default function WorkflowsPage() {
+function WorkflowsPageContent() {
     const {
         csrfToken,
         workspace: selectedWorkspace,
-        projects,
         project,
-        selectProject: setSelectedProjectId,
     } = useWorkspace();
     const selectedProjectId = project?.id ?? "";
 
@@ -148,44 +146,10 @@ export default function WorkflowsPage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
-                    <div>
-                        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                            <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
-                                ⚡
-                            </span>
-                            Developer Intelligence Workflows
-                        </h1>
-                        <p className="text-sm text-zinc-400 mt-1">
-                            Grounded, multi-step engineering analysis with
-                            explicit evidence and separated hypotheses.
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                            Project:
-                        </label>
-                        <select
-                            value={selectedProjectId}
-                            onChange={(e) => {
-                                setSelectedProjectId(e.target.value);
-                                setResult(null);
-                            }}
-                            disabled={projects.length === 0}
-                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
-                        >
-                            {projects.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                            {projects.length === 0 && (
-                                <option value="">No projects available</option>
-                            )}
-                        </select>
-                    </div>
-                </div>
+                <PageHeader
+                    title="Workflows"
+                    description="Explain code or architecture, investigate a bug, suggest tests or review a diff, grounded in this project's indexed code."
+                />
 
                 {/* Global Notifications */}
                 {errorMsg && (
@@ -205,25 +169,25 @@ export default function WorkflowsPage() {
                     {[
                         {
                             id: "explain_code",
-                            label: "Explain Code",
-                            icon: "🔍",
+                            label: "Explain code",
+                            Icon: CodeIcon,
                         },
                         {
                             id: "explain_architecture",
                             label: "Architecture",
-                            icon: "🏛️",
+                            Icon: LayersIcon,
                         },
                         {
                             id: "investigate_bug",
-                            label: "Investigate Bug",
-                            icon: "🐛",
+                            label: "Investigate a bug",
+                            Icon: SearchIcon,
                         },
                         {
                             id: "suggest_tests",
-                            label: "Suggest Tests",
-                            icon: "🧪",
+                            label: "Suggest tests",
+                            Icon: CheckIcon,
                         },
-                        { id: "review_diff", label: "Review Diff", icon: "📝" },
+                        { id: "review_diff", label: "Review a diff", Icon: FileIcon },
                     ].map((tab) => (
                         <button
                             key={tab.id}
@@ -237,7 +201,7 @@ export default function WorkflowsPage() {
                                     : "bg-zinc-900/40 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
                             }`}
                         >
-                            <span>{tab.icon}</span>
+                            <tab.Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span className="truncate">{tab.label}</span>
                         </button>
                     ))}
@@ -252,7 +216,7 @@ export default function WorkflowsPage() {
                         <div className="space-y-4">
                             <div>
                                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                                    File Path (Optional Context Link)
+                                    File path (optional)
                                 </label>
                                 <input
                                     type="text"
@@ -266,7 +230,7 @@ export default function WorkflowsPage() {
                             </div>
                             <div>
                                 <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                                    Source Code Snippet to Analyze *
+                                    Code to explain *
                                 </label>
                                 <textarea
                                     value={codeSnippet}
@@ -458,7 +422,7 @@ export default function WorkflowsPage() {
                         >
                             {submitting
                                 ? "Analyzing Workflow..."
-                                : "Execute Workflow"}
+                                : "Run"}
                         </Button>
                     </div>
                 </form>
@@ -570,7 +534,7 @@ export default function WorkflowsPage() {
                             {/* Verified Evidence */}
                             <div className="p-4 bg-zinc-900/40 border border-emerald-900/40 rounded-xl space-y-3">
                                 <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
-                                    <span>✓</span> Verified Evidence (
+                                    <span>✓</span> Evidence (
                                     {result.verified_evidence.length})
                                 </h3>
                                 {result.verified_evidence.length === 0 ? (
@@ -669,4 +633,10 @@ export default function WorkflowsPage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function WorkflowsPage() {
+    const { workspace, project } = useWorkspace();
+    return <WorkflowsPageContent key={`${workspace?.id}:${project?.id}`} />;
 }

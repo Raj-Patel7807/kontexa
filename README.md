@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/logo.svg" alt="Kontexa logo" width="80" height="80">
+
 # Kontexa
 
 **Ask questions about your team's documents and code, and get answers that cite their sources.**
@@ -43,7 +45,8 @@ including partial and missing items, is in [docs/PRD.md](docs/PRD.md#feature-sta
 - **Agent tasks**: plan → approve (bound to the plan's hash) → patch with syntax checks → draft
   pull request. Generated code is never executed on the server.
 - **Privacy**: workspace export and permanent deletion.
-- **Interface**: responsive app with a command menu (Ctrl/Cmd+K) and a client-side data cache.
+- **Interface**: responsive app with a command menu (Ctrl/Cmd+K), a client-side data cache, its
+  own logo and app icons, link previews, per-page titles, and branded 404 and error pages.
 
 ## Screenshots
 
@@ -53,8 +56,12 @@ is a placeholder echo rather than a model reply. There is no public demo.
 | Knowledge: an answer with its cited source | Chat |
 | :---: | :---: |
 | ![Knowledge page with a cited answer](docs/images/knowledge.png) | ![Chat page](docs/images/chat.png) |
-| **Connections** | |
-| ![Connections page](docs/images/connections.png) | |
+| **Connections** | **Workflows** |
+| ![Connections page](docs/images/connections.png) | ![Developer workflows page](docs/images/workflows.png) |
+
+The link preview card used when a Kontexa page is shared:
+
+![Kontexa social preview card](docs/images/social-card.png)
 
 ## Tech stack
 

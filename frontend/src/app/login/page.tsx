@@ -10,6 +10,7 @@ import {
 } from "../lib/auth";
 import { GitHubIcon } from "@/components/ui";
 import { NEXT_PATH_KEY, safeNextPath } from "../lib/navigation";
+import { Logo } from "@/components/brand/logo";
 
 export default function LoginPage() {
   return (
@@ -65,13 +66,8 @@ function LoginForm() {
       />
       <div className="relative mx-auto w-full max-w-sm space-y-7 animate-slide-up">
         <div className="space-y-2 text-center">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-xs font-semibold text-white shadow-glow">
-              K
-            </span>
-            <span className="text-base font-semibold tracking-tight text-white">
-              Kontexa
-            </span>
+          <Link href="/" className="inline-flex items-center" aria-label="Kontexa home">
+            <Logo size={32} textClassName="text-base" />
           </Link>
           <h1 className="pt-4 text-2xl font-semibold tracking-tight text-gradient">
             Sign in to your workspace
