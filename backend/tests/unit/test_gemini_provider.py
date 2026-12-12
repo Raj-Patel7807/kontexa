@@ -109,3 +109,40 @@ class TestGeminiProvider:
         assert res.provider == "gemini"
         assert len(res.embeddings) == 2
         assert res.embeddings[0] == [0.1, 0.2, 0.3]
+
+
+class TestGeminiCredentialHandling:
+    """The API key travels in a header and malformed replies become provider errors."""
+
+    @pytest.mark.asyncio
+    async def test_api_key_is_sent_as_header_not_in_url(self) -> None:
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"candidates": [], "usageMetadata": {}}
+        mock_client = MagicMock(spec=httpx.AsyncClient)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        provider = GeminiProvider(
+            api_key="AIzaSecretKey1234567890abcdefghij", http_client=mock_client
+        )
+        await provider.complete(LLMRequest(messages=[LLMMessage(role="user", content="Hi")]))
+
+        url = mock_client.post.call_args.args[0]
+        assert "AIzaSecretKey" not in url and "key=" not in url
+        assert mock_client.post.call_args.kwargs["headers"] == {
+            "x-goog-api-key": "AIzaSecretKey1234567890abcdefghij"
+        }
+
+    @pytest.mark.asyncio
+    async def test_malformed_json_raises_provider_error(self) -> None:
+        from kontexa.ai.exceptions import AIProviderError
+
+        mock_resp = MagicMock(spec=httpx.Response)
+        mock_resp.status_code = 200
+        mock_resp.json.side_effect = ValueError("Expecting value")
+        mock_client = MagicMock(spec=httpx.AsyncClient)
+        mock_client.post = AsyncMock(return_value=mock_resp)
+
+        provider = GeminiProvider(api_key="test-key", http_client=mock_client)
+        with pytest.raises(AIProviderError):
+            await provider.complete(LLMRequest(messages=[LLMMessage(role="user", content="Hi")]))

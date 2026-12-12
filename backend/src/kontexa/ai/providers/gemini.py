@@ -85,17 +85,18 @@ class GeminiProvider(BaseAIProvider):
         if system_instruction:
             payload["systemInstruction"] = system_instruction
 
-        url = f"{self._api_base}/models/{model}:generateContent?key={api_key}"
+        url = f"{self._api_base}/models/{model}:generateContent"
+        headers = {"x-goog-api-key": api_key}
         start_time = time.perf_counter()
 
         try:
             if self._custom_client is not None:
                 resp = await self._custom_client.post(
-                    url, json=payload, timeout=self._default_timeout
+                    url, json=payload, headers=headers, timeout=self._default_timeout
                 )
             else:
                 async with httpx.AsyncClient(timeout=self._default_timeout) as client:
-                    resp = await client.post(url, json=payload)
+                    resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
                 raise AIProviderError(
@@ -107,6 +108,16 @@ class GeminiProvider(BaseAIProvider):
             data = resp.json()
         except httpx.HTTPError as exc:
             raise map_provider_error(exc, self.provider_name) from exc
+        except ValueError as exc:
+            raise AIProviderError(
+                message="Gemini returned a response that is not valid JSON.",
+                provider=self.provider_name,
+            ) from exc
+        if not isinstance(data, dict):
+            raise AIProviderError(
+                message="Gemini returned an unexpected response shape.",
+                provider=self.provider_name,
+            )
 
         latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
         candidates = data.get("candidates", [])
@@ -150,7 +161,8 @@ class GeminiProvider(BaseAIProvider):
         if system_instruction:
             payload["systemInstruction"] = system_instruction
 
-        url = f"{self._api_base}/models/{model}:streamGenerateContent?alt=sse&key={api_key}"
+        url = f"{self._api_base}/models/{model}:streamGenerateContent?alt=sse"
+        headers = {"x-goog-api-key": api_key}
 
         async def _stream() -> AsyncIterator[LLMStreamChunk]:
             client_cm = (
@@ -161,7 +173,7 @@ class GeminiProvider(BaseAIProvider):
             client = self._custom_client if self._custom_client is not None else client_cm
             assert client is not None
             try:
-                async with client.stream("POST", url, json=payload) as resp:
+                async with client.stream("POST", url, json=payload, headers=headers) as resp:
                     if resp.status_code != 200:
                         body = await resp.aread()
                         raise AIProviderError(
@@ -194,7 +206,8 @@ class GeminiProvider(BaseAIProvider):
         """Generate dense vector embeddings using Gemini batchEmbedContents."""
         api_key = self._require_api_key()
         model = request.model or "text-embedding-004"
-        url = f"{self._api_base}/models/{model}:batchEmbedContents?key={api_key}"
+        url = f"{self._api_base}/models/{model}:batchEmbedContents"
+        headers = {"x-goog-api-key": api_key}
         payload = {
             "requests": [
                 {"model": f"models/{model}", "content": {"parts": [{"text": text}]}}
@@ -205,11 +218,11 @@ class GeminiProvider(BaseAIProvider):
         try:
             if self._custom_client is not None:
                 resp = await self._custom_client.post(
-                    url, json=payload, timeout=self._default_timeout
+                    url, json=payload, headers=headers, timeout=self._default_timeout
                 )
             else:
                 async with httpx.AsyncClient(timeout=self._default_timeout) as client:
-                    resp = await client.post(url, json=payload)
+                    resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
                 raise AIProviderError(
@@ -220,6 +233,16 @@ class GeminiProvider(BaseAIProvider):
             data = resp.json()
         except httpx.HTTPError as exc:
             raise map_provider_error(exc, self.provider_name) from exc
+        except ValueError as exc:
+            raise AIProviderError(
+                message="Gemini returned a response that is not valid JSON.",
+                provider=self.provider_name,
+            ) from exc
+        if not isinstance(data, dict):
+            raise AIProviderError(
+                message="Gemini returned an unexpected response shape.",
+                provider=self.provider_name,
+            )
 
         embeddings = [item["values"] for item in data.get("embeddings", [])]
         dims = len(embeddings[0]) if embeddings else 768
@@ -240,14 +263,15 @@ class GeminiProvider(BaseAIProvider):
                 latency_ms=0.0,
                 message="GEMINI_API_KEY is not configured.",
             )
-        url = f"{self._api_base}/models?key={self._api_key}"
+        url = f"{self._api_base}/models"
+        headers = {"x-goog-api-key": self._api_key}
         start_time = time.perf_counter()
         try:
             if self._custom_client is not None:
-                resp = await self._custom_client.get(url, timeout=5.0)
+                resp = await self._custom_client.get(url, headers=headers, timeout=5.0)
             else:
                 async with httpx.AsyncClient(timeout=5.0) as client:
-                    resp = await client.get(url)
+                    resp = await client.get(url, headers=headers)
             latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             return ProviderHealthStatus(
                 provider=self.provider_name,

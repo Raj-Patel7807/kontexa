@@ -20,6 +20,27 @@ from kontexa.services.workspaces import WorkspaceService
 class TestSecretRedaction:
     """Verify log redaction scrubs tokens, API keys, and passwords."""
 
+    def test_google_keys_and_url_objects_are_redacted(self) -> None:
+        import httpx
+
+        key = "AIzaSyA1234567890abcdefghijklmnopqrstuv"
+        record = logging.LogRecord(
+            "httpx",
+            logging.INFO,
+            __file__,
+            1,
+            "HTTP Request: %s %s",
+            (
+                "POST",
+                httpx.URL(f"https://generativelanguage.googleapis.com/x?key={key}"),
+            ),
+            None,
+        )
+        SecretRedactionFilter().filter(record)
+        assert key not in record.getMessage()
+        assert "[REDACTED]" in record.getMessage()
+        assert key not in redact_secrets(f"api key {key}")
+
     def test_redact_secrets_scrubs_tokens_and_keys(self) -> None:
         raw = (
             "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig "

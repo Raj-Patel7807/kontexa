@@ -22,6 +22,8 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\blin_(?:api|oauth)_[A-Za-z0-9_\-]{6,}\b"), "lin_[REDACTED]"),
     (re.compile(r"\bsk-[A-Za-z0-9]{16,}\b"), "sk-[REDACTED]"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AKIA[REDACTED]"),
+    (re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}"), "AIza[REDACTED]"),
+    (re.compile(r"([?&](?:key|api_key|access_token)=)[^&\s\"']+", re.IGNORECASE), r"\1[REDACTED]"),
     (
         re.compile(
             r'(["\']?(?:password|secret|token|api_key|access_token|refresh_token)["\']?\s*[:=]\s*["\']?)[^"\'\s,}]+',
@@ -39,6 +41,17 @@ def redact_secrets(text: str) -> str:
     return text
 
 
+def _redact_arg(value: object) -> object:
+    """Redact strings and objects such as httpx.URL whose text may carry a credential."""
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    text = str(value)
+    redacted = redact_secrets(text)
+    return redacted if redacted != text else value
+
+
 class SecretRedactionFilter(logging.Filter):
     """Logging filter that redacts secrets and tokens from log messages and args."""
 
@@ -52,9 +65,7 @@ class SecretRedactionFilter(logging.Filter):
                     for k, v in record.args.items()
                 }
             elif isinstance(record.args, tuple):
-                record.args = tuple(
-                    redact_secrets(a) if isinstance(a, str) else a for a in record.args
-                )
+                record.args = tuple(_redact_arg(a) for a in record.args)
         return True
 
 
@@ -80,6 +91,9 @@ def configure_logging(log_level: str = "INFO") -> None:
     root_logger.setLevel(getattr(logging, log_level.upper(), logging.INFO))
     # Replace existing handlers with our configured handler
     root_logger.handlers = [handler]
+    # HTTP client libraries log every request URL at INFO; keep them to warnings.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
