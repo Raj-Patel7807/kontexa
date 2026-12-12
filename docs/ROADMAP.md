@@ -122,7 +122,6 @@ To avoid building shallow integrations that provide little engineering value, co
     - Documented operational procedures in `docs/RUNBOOK.md` and verified in `test_observability_reliability.py`.
 - **Sprint 25 — UX completion, accessibility and performance** `[COMPLETED]`
     - Added skip-to-content keyboard link, ARIA attributes, and `#main-content` landmark in `AppShell`.
-    - Documented UX, accessibility, and performance standards in `docs/FRONTEND_UX.md`.
     - Verified full Next.js production build, ESLint, and TypeScript typecheck.
 
 ### Phase 7: Deployment & Release Verification (Sprints 26–28)
@@ -133,6 +132,5 @@ To avoid building shallow integrations that provide little engineering value, co
     - Documented Aiven PostgreSQL (`pgvector`, TLS, backups), environment isolation, CORS, and OAuth callbacks in `docs/DEPLOYMENT.md`.
 - **Sprint 27 — End-to-end verification, smoke tests and penetration testing** `[COMPLETED]`
     - Added E2E API surface, concurrent load burst, and failure-mode tests in `test_e2e_load_failure.py`.
-    - Documented measured limits and failure behavior in `docs/VALIDATION_REPORT.md`.
 - **Sprint 28 — Release documentation, demo environment and launch readiness** `[COMPLETED]`
-    - Created `docs/TECHNICAL_GUIDE.md`, `CHANGELOG.md`, and `docs/RELEASE_CHECKLIST.md` with synthetic demo script, known limitations, and release verification.
+    - Created `CHANGELOG.md` and `docs/RELEASE_CHECKLIST.md` with synthetic demo script, known limitations, and release verification.
