@@ -3,12 +3,10 @@
 import base64
 import hashlib
 import hmac
-import ipaddress
 import json
 import os
 import secrets
 import time
-import urllib.parse
 from typing import Any
 
 # PBKDF2 parameters (OWASP 2023 guidance for PBKDF2-HMAC-SHA256). Hashes store their own
@@ -120,31 +118,3 @@ def read_signed_payload(value: str | None, secret: str) -> dict[str, Any] | None
     if int(data.get("exp", 0)) < time.time():
         return None
     return data
-
-
-def validate_external_url(url: str) -> str:
-    """Validate an outbound URL to prevent SSRF against internal or metadata endpoints.
-
-    Allows only http/https schemes and rejects loopback, link-local, and private IP ranges.
-    Raises ValueError if the URL is unsafe or malformed.
-    """
-    parsed = urllib.parse.urlparse(url.strip())
-    if parsed.scheme not in {"http", "https"}:
-        raise ValueError(f"Unsupported URL scheme '{parsed.scheme}'. Only http/https allowed.")
-    if not parsed.hostname:
-        raise ValueError("URL must include a valid hostname.")
-
-    hostname = parsed.hostname.lower()
-    if hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(".local"):
-        raise ValueError(f"Access to internal hostname '{hostname}' is forbidden.")
-
-    try:
-        ip = ipaddress.ip_address(hostname)
-    except ValueError:
-        # Hostname is a domain name, not a literal IP address
-        return url
-
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
-        raise ValueError(f"Access to non-public IP address '{ip}' is forbidden.")
-
-    return url

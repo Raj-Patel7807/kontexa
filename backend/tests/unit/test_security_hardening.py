@@ -1,4 +1,4 @@
-"""Security hardening tests covering log redaction, SSRF, headers, rate limits, and privacy."""
+"""Security hardening tests covering log redaction, headers, rate limits, and privacy."""
 
 import logging
 import uuid
@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 
 from kontexa.core.exceptions import PermissionDeniedError
 from kontexa.core.logging import SecretRedactionFilter, redact_secrets
-from kontexa.core.security import validate_external_url
 from kontexa.core.security_middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from kontexa.database.models.users import User
 from kontexa.services.privacy import PrivacyService
@@ -70,30 +69,6 @@ class TestSecretRedaction:
         )
         assert filt.filter(record) is True
         assert record.args == ("ghp_[REDACTED]",)
-
-
-class TestSSRFProtection:
-    """Verify outbound URL validation blocks internal/metadata/non-HTTP targets."""
-
-    @pytest.mark.parametrize(
-        "unsafe_url",
-        [
-            "file:///etc/passwd",
-            "ftp://example.com/file",
-            "http://127.0.0.1:8080/admin",
-            "http://localhost:5432/",
-            "http://169.254.169.254/latest/meta-data/",
-            "http://10.0.0.5/internal",
-            "http://192.168.1.1/router",
-        ],
-    )
-    def test_blocks_unsafe_urls(self, unsafe_url: str) -> None:
-        with pytest.raises(ValueError):
-            validate_external_url(unsafe_url)
-
-    def test_allows_valid_https_url(self) -> None:
-        url = "https://api.github.com/repos/org/repo"
-        assert validate_external_url(url) == url
 
 
 class TestSecurityMiddleware:
