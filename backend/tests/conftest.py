@@ -11,5 +11,8 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 # (APP_ENV=production, real provider keys) that break collection or trigger network calls.
 os.environ["KONTEXA_ENV_FILE"] = ""
 
+# Canned connector/provider responses are only enabled in the test environment.
+os.environ["APP_ENV"] = "test"
+
 # Isolate test collection from any DEBUG value set in the developer's shell.
 os.environ["DEBUG"] = "false"

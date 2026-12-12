@@ -190,6 +190,9 @@ export async function linkRepositoriesApi(
     return res.json();
 }
 
+/** sessionStorage key holding the workspace a connector OAuth flow was started from. */
+export const CONNECTOR_WORKSPACE_KEY = "kontexa_connector_ws";
+
 /**
  * Complete connector OAuth callback by exchanging authorization code on the backend.
  */
@@ -214,7 +217,7 @@ export async function completeConnectorOAuthApi(
   );
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.detail?.message || data.detail || "Failed to complete connector OAuth.");
+    throw new Error(data.detail || "Failed to complete connector OAuth.");
   }
   return res.json();
 }

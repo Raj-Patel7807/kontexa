@@ -7,6 +7,7 @@ import { getCurrentUserApi, getCsrfTokenApi, UserProfile } from "../lib/auth";
 import { listWorkspacesApi, WorkspaceItem } from "../lib/workspaces";
 import {
     listConnectorsApi,
+    CONNECTOR_WORKSPACE_KEY,
     initConnectorOAuthApi,
     disconnectConnectorApi,
     listRemoteRepositoriesApi,
@@ -109,10 +110,8 @@ export default function ConnectorsPage() {
                 provider,
                 csrfToken,
             );
-            // In dev/mock mode or real redirect
-            if (res.authorization_url.startsWith("http")) {
-                window.location.assign(res.authorization_url);
-            }
+            sessionStorage.setItem(CONNECTOR_WORKSPACE_KEY, selectedWorkspace.id);
+            window.location.assign(res.authorization_url);
         } catch (err: unknown) {
             setErrorMsg(
                 err instanceof Error

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
 from kontexa.core.exceptions import AuthenticationError
+from kontexa.core.security import read_signed_payload, sign_payload
 from kontexa.database.models.users import User
 from kontexa.services.auth import AuthService
 
@@ -48,34 +49,16 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
 
 
-def _b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
 def sign_oauth_transaction(data: dict[str, str], secret: str) -> str:
     """Serialize OAuth state/nonce/verifier into a signed, expiring cookie value."""
-    payload = _b64url_encode(
-        json.dumps({**data, "exp": int(time.time()) + OAUTH_TX_TTL_SECONDS}).encode("utf-8")
-    )
-    sig = hmac.new(secret.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest()
-    return f"{payload}.{_b64url_encode(sig)}"
+    return sign_payload(data, secret, OAUTH_TX_TTL_SECONDS)
 
 
 def read_oauth_transaction(value: str | None, secret: str, provider: str) -> dict[str, Any]:
     """Validate the signed OAuth transaction cookie and return its contents."""
-    if not value or "." not in value:
-        raise AuthenticationError("Sign-in session expired. Please start again.")
-    payload, sig = value.rsplit(".", 1)
-    expected = hmac.new(secret.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest()
-    try:
-        valid = hmac.compare_digest(expected, _b64url_decode(sig))
-        data = dict(json.loads(_b64url_decode(payload)))
-    except (ValueError, json.JSONDecodeError):
-        valid = False
-    if not valid:
-        raise AuthenticationError("Invalid sign-in session.")
-    if data.get("provider") != provider or int(data.get("exp", 0)) < time.time():
-        raise AuthenticationError("Sign-in session expired. Please start again.")
+    data = read_signed_payload(value, secret)
+    if data is None or data.get("provider") != provider:
+        raise AuthenticationError("Sign-in session expired or invalid. Please start again.")
     return data
 
 

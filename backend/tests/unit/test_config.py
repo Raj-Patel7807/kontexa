@@ -4,6 +4,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+
 from kontexa.core.config import Settings
 
 
@@ -12,8 +14,9 @@ def test_tests_do_not_load_local_dotenv() -> None:
     assert Settings.model_config.get("env_file") is None
 
 
-def test_default_settings_load_without_error() -> None:
+def test_default_settings_load_without_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify Settings instantiates with default values when no env vars are set."""
+    monkeypatch.delenv("APP_ENV")
     s = Settings(
         _env_file=None,
         database_url="postgresql+asyncpg://test:test@localhost:5432/test_db",

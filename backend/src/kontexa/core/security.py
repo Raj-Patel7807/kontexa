@@ -1,11 +1,15 @@
 """Cryptographic utilities for password hashing and secure token generation."""
 
+import base64
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 import secrets
+import time
 import urllib.parse
+from typing import Any
 
 # Argon2 / PBKDF2 standard parameters
 PBKDF2_ALGORITHM = "sha256"
@@ -83,6 +87,38 @@ def verify_csrf_token(session_id: str, csrf_token: str, secret_key: str) -> bool
         return hmac.compare_digest(signature, expected_signature)
     except Exception:
         return False
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+
+
+def sign_payload(data: dict[str, Any], secret: str, ttl_seconds: int) -> str:
+    """Encode data as a URL-safe, HMAC-signed value that expires after ttl_seconds."""
+    payload = _b64url(json.dumps({**data, "exp": int(time.time()) + ttl_seconds}).encode())
+    sig = hmac.new(secret.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest()
+    return f"{payload}.{_b64url(sig)}"
+
+
+def read_signed_payload(value: str | None, secret: str) -> dict[str, Any] | None:
+    """Return the data of a value made by sign_payload, or None if forged or expired."""
+    if not value or "." not in value:
+        return None
+    payload, sig = value.rsplit(".", 1)
+    expected = hmac.new(secret.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).digest()
+    try:
+        if not hmac.compare_digest(expected, _b64url_decode(sig)):
+            return None
+        data = dict(json.loads(_b64url_decode(payload)))
+    except (ValueError, TypeError):
+        return None
+    if int(data.get("exp", 0)) < time.time():
+        return None
+    return data
 
 
 def validate_external_url(url: str) -> str:

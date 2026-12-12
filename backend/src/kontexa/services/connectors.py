@@ -19,7 +19,8 @@ from kontexa.connectors.github import GitHubConnector
 from kontexa.connectors.linear import LinearConnector
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
-from kontexa.core.exceptions import ResourceNotFoundError
+from kontexa.core.exceptions import ResourceNotFoundError, ValidationError
+from kontexa.core.security import read_signed_payload, sign_payload
 from kontexa.database.models.audit import AuditLog
 from kontexa.database.models.integrations import Integration
 from kontexa.database.models.repositories import Repository
@@ -34,6 +35,8 @@ from kontexa.schemas.connectors import (
 from kontexa.services.workspaces import WorkspaceRole, WorkspaceService
 
 logger = logging.getLogger(__name__)
+
+CONNECTOR_STATE_TTL_SECONDS = 600
 
 
 class ConnectorService:
@@ -122,9 +125,17 @@ class ConnectorService:
         )
 
         connector = self.registry.get(provider)
-        nonce = secrets.token_urlsafe(16)
-        # Encoded state contains workspace_id, user_id, and nonce
-        state_token = f"{workspace_id}:{user_id}:{nonce}"
+        # Signed and expiring, so it cannot be forged or replayed for another workspace or user.
+        state_token = sign_payload(
+            {
+                "ws": str(workspace_id),
+                "user": str(user_id),
+                "provider": provider.value,
+                "nonce": secrets.token_urlsafe(16),
+            },
+            self.settings.csrf_secret,
+            CONNECTOR_STATE_TTL_SECONDS,
+        )
 
         auth_url_info = connector.get_authorization_url(
             state=state_token, redirect_uri=redirect_uri
@@ -151,14 +162,14 @@ class ConnectorService:
             required_role=WorkspaceRole.ADMIN,
         )
 
-        # Validate state tokens matches workspace and user
-        state_parts = payload.state.split(":")
+        state = read_signed_payload(payload.state, self.settings.csrf_secret)
         if (
-            len(state_parts) != 3
-            or state_parts[0] != str(workspace_id)
-            or state_parts[1] != str(user_id)
+            state is None
+            or state.get("ws") != str(workspace_id)
+            or state.get("user") != str(user_id)
+            or state.get("provider") != provider.value
         ):
-            raise ValueError("Invalid or forged OAuth state token.")
+            raise ValidationError("Invalid or expired OAuth state. Please connect again.")
 
         connector = self.registry.get(provider)
         token_bundle = await connector.exchange_code_for_token(

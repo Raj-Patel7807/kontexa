@@ -18,6 +18,7 @@ from kontexa.connectors.base import (
 from kontexa.connectors.models import CommitMetadata, FetchedBlobContent, RepoTreeEntry
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
+from kontexa.core.exceptions import ConnectorNotConfiguredError
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +31,17 @@ class GitHubConnector(BaseConnector):
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or default_settings
-        self.client_id = self.settings.github_client_id or "mock_github_client_id"
-        self.client_secret = self.settings.github_client_secret or "mock_github_client_secret"
+        self.client_id = self.settings.github_client_id or ""
+        self.client_secret = self.settings.github_client_secret or ""
         self.redirect_uri = self.settings.github_redirect_uri
+
+    def _is_fake(self, access_token: str) -> bool:
+        """Canned responses exist only for the automated test environment."""
+        return self.settings.app_env == "test" and access_token.startswith("gho_mock_")
+
+    def _require_configured(self) -> None:
+        if not self.client_id and self.settings.app_env != "test":
+            raise ConnectorNotConfiguredError("GitHub")
 
     @property
     def provider_type(self) -> ConnectorType:
@@ -52,6 +61,7 @@ class GitHubConnector(BaseConnector):
         self, state: str, redirect_uri: str | None = None
     ) -> OAuthAuthorizationUrl:
         """Construct standard GitHub OAuth authorization redirect URL."""
+        self._require_configured()
         target_redirect = redirect_uri or self.redirect_uri
         scope_str = " ".join(GITHUB_DEFAULT_SCOPES)
         params = {
@@ -73,8 +83,8 @@ class GitHubConnector(BaseConnector):
         self, code: str, redirect_uri: str | None = None
     ) -> OAuthTokenBundle:
         """Exchange temporary GitHub OAuth authorization code for an OAuth access token."""
-        # When configured in mock/test environment, return deterministic mock token
-        if self.client_id.startswith("mock_"):
+        self._require_configured()
+        if not self.client_id:
             return OAuthTokenBundle(
                 access_token=f"gho_mock_access_token_{code}",
                 token_type="Bearer",
@@ -115,7 +125,7 @@ class GitHubConnector(BaseConnector):
     async def list_repositories(self, access_token: str) -> list[DiscoveredRepository]:
         """Fetch accessible user repositories via GitHub API."""
         # Test mock handling
-        if access_token.startswith("gho_mock_"):
+        if self._is_fake(access_token):
             return [
                 DiscoveredRepository(
                     remote_id="10101",
@@ -168,7 +178,7 @@ class GitHubConnector(BaseConnector):
         self, access_token: str, owner: str, repo: str, branch: str = "main"
     ) -> CommitMetadata:
         """Fetch latest commit SHA and details on branch."""
-        if access_token.startswith("gho_mock_"):
+        if self._is_fake(access_token):
             return CommitMetadata(
                 sha="a1b2c3d4e5f67890123456789abcdef012345678",
                 message="feat: initial repository release",
@@ -198,7 +208,7 @@ class GitHubConnector(BaseConnector):
         self, access_token: str, owner: str, repo: str, tree_sha: str
     ) -> list[RepoTreeEntry]:
         """Fetch recursive Git file tree."""
-        if access_token.startswith("gho_mock_"):
+        if self._is_fake(access_token):
             return [
                 RepoTreeEntry(
                     path="README.md",
@@ -252,7 +262,7 @@ class GitHubConnector(BaseConnector):
         self, access_token: str, owner: str, repo: str, file_sha: str, path: str
     ) -> FetchedBlobContent:
         """Fetch raw blob content from Git data API."""
-        if access_token.startswith("gho_mock_"):
+        if self._is_fake(access_token):
             if "readme" in path.lower():
                 content = "# Mock Repository\n\nWelcome to Kontexa code context."
             else:
@@ -300,7 +310,7 @@ class GitHubConnector(BaseConnector):
 
     async def revoke_token(self, access_token: str) -> bool:
         """Revoke active token or discard cached session state."""
-        if access_token.startswith("gho_mock_"):
+        if self._is_fake(access_token):
             return True
 
         # In production GitHub OAuth, client can revoke via basic auth

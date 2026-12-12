@@ -14,6 +14,7 @@ from kontexa.connectors.base import (
 from kontexa.connectors.crypto import decrypt_token, encrypt_token
 from kontexa.connectors.github import GitHubConnector
 from kontexa.core.config import Settings
+from kontexa.core.exceptions import ValidationError
 from kontexa.database.models.audit import AuditLog
 from kontexa.database.models.integrations import Integration
 from kontexa.database.models.projects import Project
@@ -231,7 +232,7 @@ async def test_connector_service_oauth_and_disconnect_lifecycle() -> None:
         workspace_id=ws_id, user_id=user_id, provider=ConnectorType.GITHUB
     )
     assert "github.com" in init_res.authorization_url
-    assert str(ws_id) in init_res.state
+    assert str(ws_id) not in init_res.state  # opaque signed value, not raw ids
 
     # 2. Complete OAuth code exchange
     callback_payload = OAuthCallbackRequest(
@@ -308,3 +309,32 @@ async def test_connector_service_repository_linking() -> None:
     assert connected[0].full_name == "kontexa/kontexa-core"
     assert connected[0].project_id == project_id
     assert len(session.repositories) == 1
+
+
+async def test_connector_oauth_rejects_forged_or_foreign_state() -> None:
+    """Regression: state was 'ws:user:nonce' and the nonce was never checked."""
+    session = MockConnectorSession()
+    ws_id, other_ws, user_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    session.add(Workspace(id=ws_id, name="Eng WS"))
+    session.add(Workspace(id=other_ws, name="Other WS"))
+    ws_service = WorkspaceService(db=session)  # type: ignore[arg-type]
+    service = ConnectorService(db=session, ws_service=ws_service)  # type: ignore[arg-type]
+
+    init_res = await service.initiate_oauth(
+        workspace_id=ws_id, user_id=user_id, provider=ConnectorType.GITHUB
+    )
+    forged = f"{ws_id}:{user_id}:anything"
+    cases = [
+        (ws_id, user_id, ConnectorType.GITHUB, forged),
+        (other_ws, user_id, ConnectorType.GITHUB, init_res.state),
+        (ws_id, uuid.uuid4(), ConnectorType.GITHUB, init_res.state),
+        (ws_id, user_id, ConnectorType.LINEAR, init_res.state),
+    ]
+    for target_ws, target_user, provider, state in cases:
+        with pytest.raises(ValidationError, match="OAuth state"):
+            await service.handle_oauth_callback(
+                workspace_id=target_ws,
+                user_id=target_user,
+                provider=provider,
+                payload=OAuthCallbackRequest(code="c", state=state),
+            )

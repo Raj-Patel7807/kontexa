@@ -213,24 +213,26 @@ class GitHubPullRequestService:
 
     async def _get_repository_oauth_token(self, repo: Repository) -> str:
         """Retrieve and decrypt the OAuth access token for the target repository."""
-        if not repo.integration_id:
+        if self.settings.app_env == "test" and not repo.integration_id:
             return "mock_github_token"
-
-        stmt = select(Integration).where(Integration.id == repo.integration_id)
-        res = await self.db.execute(stmt)
-        integration = res.scalar_one_or_none()
-        if not integration or not integration.config:
-            return "mock_github_token"
-
-        encrypted_token = integration.config.get("encrypted_token")
+        integration = None
+        if repo.integration_id:
+            stmt = select(Integration).where(
+                Integration.id == repo.integration_id,
+                Integration.workspace_id == repo.workspace_id,
+                Integration.deleted_at.is_(None),
+            )
+            integration = (await self.db.execute(stmt)).scalar_one_or_none()
+        encrypted_token = (integration.config or {}).get("encrypted_token") if integration else None
         if not encrypted_token:
-            return "mock_github_token"
-
+            raise ValidationError("Repository is not connected to GitHub. Connect GitHub first.")
         try:
             return decrypt_token(encrypted_token, self.settings.connector_encryption_key)
         except Exception as exc:
-            logger.warning("Failed to decrypt access token, fallback to mock: %s", exc)
-            return "mock_github_token"
+            logger.warning("Failed to decrypt GitHub token: %s", type(exc).__name__)
+            raise ValidationError(
+                "Stored GitHub credentials are invalid. Reconnect GitHub."
+            ) from exc
 
     async def _dispatch_github_draft_pr(
         self,
@@ -244,7 +246,7 @@ class GitHubPullRequestService:
     ) -> dict[str, Any]:
         """Dispatch branch creation and draft PR creation via GitHub REST API."""
         # Offline or mock environment handler
-        if token.startswith("mock_") or self.settings.app_env in ["test", "development"]:
+        if self.settings.app_env == "test":
             pr_num = int(str(uuid.uuid4().int)[:4])
             return {
                 "pr_id": 990000 + pr_num,
