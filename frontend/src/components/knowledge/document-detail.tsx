@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { errorMessage } from "@/app/lib/api";
-import { DocumentChunkItem, DocumentItem, listDocumentChunksApi } from "@/app/lib/knowledge";
+import type { DocumentItem } from "@/app/lib/knowledge";
+import { queries } from "@/app/lib/queries";
+import { useQuery } from "@/app/lib/use-query";
 import { Alert, Button, Skeleton } from "@/components/ui";
 
 export function DocumentDetail({
@@ -22,19 +24,10 @@ export function DocumentDetail({
     onDelete: () => void;
     onBack: () => void;
 }) {
-    const [chunks, setChunks] = React.useState<DocumentChunkItem[] | null>(null);
-    const [error, setError] = React.useState<string | null>(null);
-    const [attempt, setAttempt] = React.useState(0);
-
-    React.useEffect(() => {
-        let active = true;
-        listDocumentChunksApi(workspaceId, projectId, document.id)
-            .then((list) => active && setChunks(list))
-            .catch((err) => active && setError(errorMessage(err)));
-        return () => {
-            active = false;
-        };
-    }, [workspaceId, projectId, document.id, attempt]);
+    // Chunks never change after indexing, so a cached copy stays valid for the session.
+    const chunksQuery = useQuery(queries.chunks(workspaceId, projectId, document.id), Infinity);
+    const chunks = chunksQuery.data ?? null;
+    const error = chunksQuery.error && !chunks ? errorMessage(chunksQuery.error) : null;
 
     React.useEffect(() => {
         if (chunks && highlightChunk !== null) {
@@ -69,12 +62,7 @@ export function DocumentDetail({
                 </Button>
             </div>
             {error && (
-                <Alert
-                    onRetry={() => {
-                        setError(null);
-                        setAttempt((n) => n + 1);
-                    }}
-                >
+                <Alert onRetry={() => void chunksQuery.refetch()}>
                     {error}
                 </Alert>
             )}

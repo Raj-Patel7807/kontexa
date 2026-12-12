@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { errorMessage } from "@/app/lib/api";
+import { prefetchPage } from "@/app/lib/queries";
 import { useWorkspace } from "@/components/workspace-provider";
 import { Alert, Button, Input, Modal } from "@/components/ui";
 
@@ -27,17 +28,20 @@ function isActive(pathname: string, href: string): boolean {
     return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLink({ href, name, pathname, onNavigate }: {
+function NavLink({ href, name, pathname, onNavigate, onIntent }: {
     href: string;
     name: string;
     pathname: string;
     onNavigate: () => void;
+    onIntent: (href: string) => void;
 }) {
     const active = isActive(pathname, href);
     return (
         <Link
             href={href}
             onClick={onNavigate}
+            onMouseEnter={() => onIntent(href)}
+            onFocus={() => onIntent(href)}
             aria-current={active ? "page" : undefined}
             className={`block rounded-md px-2.5 py-1.5 text-sm transition-colors ${
                 active ? "bg-zinc-800 text-white" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100"
@@ -147,6 +151,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }, [drawerOpen]);
 
     const closeDrawer = () => setDrawerOpen(false);
+    // Start loading a page's data when the pointer or focus reaches its link.
+    const warm = (href: string) => prefetchPage(href, ws.workspace?.id ?? null, ws.project?.id ?? null);
     const canCreateProject = ws.hasRole("member");
 
     const sidebar = (
@@ -219,7 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
                 <div className="space-y-0.5">
                     {PRIMARY_NAV.map((item) => (
-                        <NavLink key={item.href} {...item} pathname={pathname} onNavigate={closeDrawer} />
+                        <NavLink key={item.href} {...item} pathname={pathname} onNavigate={closeDrawer} onIntent={warm} />
                     ))}
                 </div>
                 <div>
@@ -236,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {toolsOpen && (
                         <div id="tools-nav" className="mt-0.5 space-y-0.5">
                             {TOOLS_NAV.map((item) => (
-                                <NavLink key={item.href} {...item} pathname={pathname} onNavigate={closeDrawer} />
+                                <NavLink key={item.href} {...item} pathname={pathname} onNavigate={closeDrawer} onIntent={warm} />
                             ))}
                         </div>
                     )}

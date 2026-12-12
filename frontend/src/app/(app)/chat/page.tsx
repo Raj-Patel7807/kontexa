@@ -8,11 +8,12 @@ import {
     MessageItem,
     createConversationApi,
     deleteConversationApi,
-    listConversationsApi,
-    listMessagesApi,
     renameConversationApi,
     streamMessageApi,
 } from "@/app/lib/conversations";
+import { queries } from "@/app/lib/queries";
+import { fetchQuery, invalidateQueries, setQueryData } from "@/app/lib/query-cache";
+import { useQuery } from "@/app/lib/use-query";
 import { Composer } from "@/components/chat/composer";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { MessageList } from "@/components/chat/message-list";
@@ -42,11 +43,7 @@ export default function ChatPage() {
     const workspaceId = workspace?.id ?? null;
     const canWrite = hasRole("member");
 
-    const [conversations, setConversations] = React.useState<ConversationItem[]>([]);
-    const [listLoading, setListLoading] = React.useState(true);
     const [selectedId, setSelectedId] = React.useState<string | null>(null);
-    const [messages, setMessages] = React.useState<MessageItem[]>([]);
-    const [messagesLoading, setMessagesLoading] = React.useState(false);
     const [streamingText, setStreamingText] = React.useState<string | null>(null);
     const [error, setError] = React.useState<{ text: string; retry?: () => void } | null>(null);
     const [lastPrompt, setLastPrompt] = React.useState<string | null>(null);
@@ -55,67 +52,42 @@ export default function ChatPage() {
     const [renaming, setRenaming] = React.useState<ConversationItem | null>(null);
     const [renameTitle, setRenameTitle] = React.useState("");
     const [deleting, setDeleting] = React.useState<ConversationItem | null>(null);
-    const [listAttempt, setListAttempt] = React.useState(0);
     const abortRef = React.useRef<AbortController | null>(null);
     /** The conversation on screen; async work checks it before touching the view. */
     const selectedRef = React.useRef<string | null>(null);
     const pendingCounter = React.useRef(0);
 
+    // History and each conversation's messages are cached: reopening either is instant.
+    const listQuery = useQuery(workspaceId ? queries.conversations(workspaceId) : null);
+    const conversations = listQuery.data ?? [];
+    const messagesQuery = useQuery(workspaceId && selectedId ? queries.messages(workspaceId, selectedId) : null);
+    const messages = selectedId ? (messagesQuery.data ?? []) : [];
+    const messagesLoading = messagesQuery.isLoading;
+    const loadError = listQuery.error ?? messagesQuery.error;
+
+    /** Reload a conversation's messages from the server, the source of truth after a reply. */
     async function fetchMessages(wsId: string, convId: string): Promise<void> {
-        setMessagesLoading(true);
-        try {
-            const list = await listMessagesApi(wsId, convId);
-            if (selectedRef.current === convId) setMessages(list);
-        } catch (err) {
-            if (selectedRef.current === convId) {
-                setError({ text: errorMessage(err), retry: () => void fetchMessages(wsId, convId) });
-            }
-        } finally {
-            setMessagesLoading(false);
-        }
+        const q = queries.messages(wsId, convId);
+        await fetchQuery(q.key, q.fetch).catch(() => undefined);
     }
 
-    function showConversation(id: string | null, load: boolean): void {
+    function showConversation(id: string | null): void {
         selectedRef.current = id;
         setSelectedId(id);
         writeConversationParam(id);
-        if (!load) return;
-        setMessages([]);
         setError(null);
-        if (id && workspaceId) void fetchMessages(workspaceId, id);
     }
 
-    // History for this workspace (the shell remounts the page per workspace); reopen ?c= if present.
+    // Reopen the conversation named in ?c= once the history is known (state adjusted in render).
+    const [restored, setRestored] = React.useState(false);
+    if (!restored && listQuery.data) {
+        setRestored(true);
+        const wanted = readConversationParam();
+        if (wanted && listQuery.data.some((c) => c.id === wanted)) setSelectedId(wanted);
+    }
     React.useEffect(() => {
-        if (!workspaceId) return;
-        let active = true;
-        listConversationsApi(workspaceId)
-            .then((list) => {
-                if (!active) return;
-                setConversations(list);
-                const wanted = readConversationParam();
-                showConversation(wanted && list.some((c) => c.id === wanted) ? wanted : null, true);
-            })
-            .catch((err) => {
-                if (!active) return;
-                setError({
-                    text: errorMessage(err),
-                    retry: () => {
-                        setError(null);
-                        setListLoading(true);
-                        setListAttempt((n) => n + 1);
-                    },
-                });
-            })
-            .finally(() => {
-                if (active) setListLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-        // showConversation only reads refs and setters; re-running on its identity would loop.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [workspaceId, listAttempt]);
+        selectedRef.current = selectedId;
+    }, [selectedId]);
 
     React.useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -131,8 +103,10 @@ export default function ChatPage() {
             try {
                 const created = await createConversationApi(workspaceId);
                 convId = created.id;
-                setConversations((prev) => [created, ...prev]);
-                showConversation(created.id, false);
+                setQueryData<ConversationItem[]>(queries.conversations(workspaceId).key, (prev) => [created, ...(prev ?? [])]);
+                // A new conversation has no messages yet; seed the cache so nothing is fetched.
+                setQueryData<MessageItem[]>(queries.messages(workspaceId, created.id).key, []);
+                showConversation(created.id);
             } catch (err) {
                 abortRef.current = null;
                 setDraft(content);
@@ -150,7 +124,7 @@ export default function ChatPage() {
             content,
             created_at: "",
         };
-        setMessages((prev) => [...prev, optimistic]);
+        setQueryData<MessageItem[]>(queries.messages(workspaceId, convId).key, (prev) => [...(prev ?? []), optimistic]);
         setStreamingText("");
 
         let failure: string | null = null;
@@ -175,7 +149,8 @@ export default function ChatPage() {
             setStreamingText(null);
         }
 
-        void listConversationsApi(workspaceId).then(setConversations).catch(() => undefined);
+        // Titles and ordering change after a reply.
+        invalidateQueries(queries.conversations(workspaceId).key);
         // The user may have opened another conversation meanwhile; leave that view alone.
         if (selectedRef.current !== convId) return;
         // The server is the source of truth: it saved the prompt and whatever reply was produced.
@@ -191,7 +166,7 @@ export default function ChatPage() {
 
     const startNewChat = () => {
         stop();
-        showConversation(null, true);
+        showConversation(null);
         setHistoryOpen(false);
     };
 
@@ -200,7 +175,9 @@ export default function ChatPage() {
         if (!workspaceId || !renaming || !renameTitle.trim()) return;
         try {
             const updated = await renameConversationApi(workspaceId, renaming.id, renameTitle.trim());
-            setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            setQueryData<ConversationItem[]>(queries.conversations(workspaceId).key, (prev) =>
+                prev?.map((c) => (c.id === updated.id ? updated : c)),
+            );
             setRenaming(null);
         } catch (err) {
             setError({ text: errorMessage(err) });
@@ -211,7 +188,9 @@ export default function ChatPage() {
         if (!workspaceId || !deleting) return;
         try {
             await deleteConversationApi(workspaceId, deleting.id);
-            setConversations((prev) => prev.filter((c) => c.id !== deleting.id));
+            setQueryData<ConversationItem[]>(queries.conversations(workspaceId).key, (prev) =>
+                prev?.filter((c) => c.id !== deleting.id),
+            );
             if (selectedId === deleting.id) startNewChat();
             setDeleting(null);
         } catch (err) {
@@ -226,13 +205,13 @@ export default function ChatPage() {
     const list = (
         <ConversationList
             conversations={conversations}
-            loading={listLoading}
+            loading={listQuery.isLoading}
             selectedId={selectedId}
             canEdit={canWrite}
             onSelect={(c) => {
                 if (c.id !== selectedId) {
                     stop();
-                    showConversation(c.id, true);
+                    showConversation(c.id);
                 }
                 setHistoryOpen(false);
             }}
@@ -293,6 +272,18 @@ export default function ChatPage() {
                     />
                 )}
 
+                {loadError !== undefined && !error && (
+                    <div className="mx-auto w-full max-w-3xl px-4 pb-2">
+                        <Alert
+                            onRetry={() => {
+                                void listQuery.refetch();
+                                void messagesQuery.refetch();
+                            }}
+                        >
+                            {errorMessage(loadError)}
+                        </Alert>
+                    </div>
+                )}
                 {error && (
                     <div className="mx-auto w-full max-w-3xl px-4 pb-2">
                         <Alert onRetry={error.retry} onDismiss={() => setError(null)}>

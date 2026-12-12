@@ -7,8 +7,9 @@ import {
     ConnectorSummary,
     disconnectConnectorApi,
     initConnectorOAuthApi,
-    listConnectorsApi,
 } from "@/app/lib/connectors";
+import { queries } from "@/app/lib/queries";
+import { useQuery } from "@/app/lib/use-query";
 import { RepositoriesPanel } from "@/components/connections/repositories-panel";
 import { Alert, Badge, Button, ConfirmDialog, Skeleton } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace-provider";
@@ -29,38 +30,14 @@ export default function ConnectionsPage() {
     const { workspace, project, hasRole } = useWorkspace();
     const isAdmin = hasRole("admin");
     const canWrite = hasRole("member");
-    const [connectors, setConnectors] = React.useState<ConnectorSummary[] | null>(null);
-    const [error, setError] = React.useState<string | null>(null);
+    const workspaceId = workspace?.id;
+    const connectorsQuery = useQuery(workspaceId ? queries.connectors(workspaceId) : null);
+    const connectors = connectorsQuery.data ?? (connectorsQuery.error ? [] : null);
+    const error = connectorsQuery.error ? errorMessage(connectorsQuery.error) : null;
     const [cardError, setCardError] = React.useState<{ provider: string; text: string } | null>(null);
     const [pending, setPending] = React.useState<string | null>(null);
     const [disconnecting, setDisconnecting] = React.useState<ConnectorSummary | null>(null);
-    const workspaceId = workspace?.id;
-
-    const load = React.useCallback(async () => {
-        if (!workspaceId) return;
-        try {
-            setConnectors(await listConnectorsApi(workspaceId));
-            setError(null);
-        } catch (err) {
-            setConnectors([]);
-            setError(errorMessage(err));
-        }
-    }, [workspaceId]);
-
-    React.useEffect(() => {
-        if (!workspaceId) return;
-        let active = true;
-        listConnectorsApi(workspaceId)
-            .then((list) => active && setConnectors(list))
-            .catch((err) => {
-                if (!active) return;
-                setConnectors([]);
-                setError(errorMessage(err));
-            });
-        return () => {
-            active = false;
-        };
-    }, [workspaceId]);
+    const load = connectorsQuery.refetch;
 
     if (!workspaceId) return null;
 

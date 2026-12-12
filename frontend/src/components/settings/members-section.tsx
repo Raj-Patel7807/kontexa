@@ -5,10 +5,11 @@ import { errorMessage } from "@/app/lib/api";
 import {
     WorkspaceMember,
     addMemberApi,
-    listMembersApi,
     removeMemberApi,
     updateMemberRoleApi,
 } from "@/app/lib/workspaces";
+import { queries } from "@/app/lib/queries";
+import { useQuery } from "@/app/lib/use-query";
 import { Alert, Button, ConfirmDialog, Skeleton } from "@/components/ui";
 
 const ROLES = ["viewer", "member", "admin", "owner"] as const;
@@ -29,35 +30,19 @@ export function MembersSection({
     isOwner: boolean;
     onLeft: () => void;
 }) {
-    const [members, setMembers] = React.useState<WorkspaceMember[] | null>(null);
+    const membersQuery = useQuery(queries.members(workspaceId));
+    const members = membersQuery.data ?? (membersQuery.error ? [] : null);
     const [error, setError] = React.useState<string | null>(null);
+    const loadError = membersQuery.error ? errorMessage(membersQuery.error) : null;
     const [email, setEmail] = React.useState("");
     const [role, setRole] = React.useState("member");
     const [adding, setAdding] = React.useState(false);
     const [removing, setRemoving] = React.useState<WorkspaceMember | null>(null);
 
+    const { refetch } = membersQuery;
     const load = React.useCallback(async () => {
-        try {
-            setMembers(await listMembersApi(workspaceId));
-        } catch (err) {
-            setMembers([]);
-            setError(errorMessage(err));
-        }
-    }, [workspaceId]);
-
-    React.useEffect(() => {
-        let active = true;
-        listMembersApi(workspaceId)
-            .then((list) => active && setMembers(list))
-            .catch((err) => {
-                if (!active) return;
-                setMembers([]);
-                setError(errorMessage(err));
-            });
-        return () => {
-            active = false;
-        };
-    }, [workspaceId]);
+        await refetch();
+    }, [refetch]);
 
     const assignable = ROLES.filter((r) => r !== "owner" || isOwner);
 
@@ -110,6 +95,7 @@ export function MembersSection({
                 </h2>
                 <p className="text-sm text-zinc-400">{ROLE_HELP}</p>
             </div>
+            {loadError && <Alert onRetry={() => void load()}>{loadError}</Alert>}
             {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
             {members === null ? (
                 <Skeleton className="h-20 w-full" />

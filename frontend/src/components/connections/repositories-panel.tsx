@@ -8,7 +8,9 @@ import {
     linkRepositoriesApi,
     listRemoteRepositoriesApi,
 } from "@/app/lib/connectors";
-import { SyncJobItem, listProjectRepositoriesApi, listRepoSyncJobsApi, triggerRepoSyncApi } from "@/app/lib/sync";
+import { queries } from "@/app/lib/queries";
+import { SyncJobItem, listRepoSyncJobsApi, triggerRepoSyncApi } from "@/app/lib/sync";
+import { useQuery } from "@/app/lib/use-query";
 import { Alert, Badge, Button, Modal, Skeleton } from "@/components/ui";
 
 const BUSY_STATUSES = new Set(["queued", "indexing"]);
@@ -159,36 +161,19 @@ export function RepositoriesPanel({
     projectName: string;
     canWrite: boolean;
 }) {
-    const [repos, setRepos] = React.useState<ConnectedRepository[] | null>(null);
+    const reposQuery = useQuery(queries.repositories(workspaceId, projectId));
+    const repos = reposQuery.data ?? (reposQuery.error ? [] : null);
     const [error, setError] = React.useState<string | null>(null);
+    const loadError = reposQuery.error ? errorMessage(reposQuery.error) : null;
     const [notice, setNotice] = React.useState<string | null>(null);
     const [linking, setLinking] = React.useState(false);
     const [syncing, setSyncing] = React.useState<string | null>(null);
     const [expanded, setExpanded] = React.useState<string | null>(null);
 
+    const { refetch } = reposQuery;
     const load = React.useCallback(async () => {
-        try {
-            setRepos(await listProjectRepositoriesApi(workspaceId, projectId));
-            setError(null);
-        } catch (err) {
-            setError(errorMessage(err));
-            setRepos((prev) => prev ?? []);
-        }
-    }, [workspaceId, projectId]);
-
-    React.useEffect(() => {
-        let active = true;
-        listProjectRepositoriesApi(workspaceId, projectId)
-            .then((list) => active && setRepos(list))
-            .catch((err) => {
-                if (!active) return;
-                setRepos([]);
-                setError(errorMessage(err));
-            });
-        return () => {
-            active = false;
-        };
-    }, [workspaceId, projectId]);
+        await refetch();
+    }, [refetch]);
 
     // While a sync is queued or running, refresh until it settles.
     const busy = repos?.some((r) => BUSY_STATUSES.has(r.status)) ?? false;
@@ -225,7 +210,8 @@ export function RepositoriesPanel({
                     Link repositories
                 </Button>
             </div>
-            {error && <Alert onRetry={() => void load()} onDismiss={() => setError(null)}>{error}</Alert>}
+            {loadError && <Alert onRetry={() => void load()}>{loadError}</Alert>}
+            {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
             {notice && <Alert variant="success" onDismiss={() => setNotice(null)}>{notice}</Alert>}
             {repos === null ? (
                 <Skeleton className="h-16 w-full" />

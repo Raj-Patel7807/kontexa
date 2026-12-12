@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { errorMessage } from "@/app/lib/api";
-import { DocumentItem, deleteDocumentApi, listDocumentsApi } from "@/app/lib/knowledge";
+import { DocumentItem, deleteDocumentApi } from "@/app/lib/knowledge";
+import { queries } from "@/app/lib/queries";
+import { setQueryData } from "@/app/lib/query-cache";
+import { useQuery } from "@/app/lib/use-query";
 import type { ChunkCitation } from "@/app/lib/rag";
 import { NeedsProject } from "@/components/app-shell";
 import { AskPanel } from "@/components/knowledge/ask-panel";
@@ -14,7 +17,6 @@ import { useWorkspace } from "@/components/workspace-provider";
 export default function KnowledgePage() {
     const { workspace, project, hasRole } = useWorkspace();
     const canWrite = hasRole("member");
-    const [documents, setDocuments] = React.useState<DocumentItem[] | null>(null);
     const [error, setError] = React.useState<string | null>(null);
     const [notice, setNotice] = React.useState<string | null>(null);
     const [filter, setFilter] = React.useState("");
@@ -25,33 +27,13 @@ export default function KnowledgePage() {
     const workspaceId = workspace?.id;
     const projectId = project?.id;
 
-    const load = React.useCallback(async () => {
-        if (!workspaceId || !projectId) return;
-        try {
-            setDocuments(await listDocumentsApi(workspaceId, projectId));
-            setError(null);
-        } catch (err) {
-            setDocuments([]);
-            setError(errorMessage(err));
-        }
-    }, [workspaceId, projectId]);
-
-    React.useEffect(() => {
-        if (!workspaceId || !projectId) return;
-        let active = true;
-        listDocumentsApi(workspaceId, projectId)
-            .then((list) => active && setDocuments(list))
-            .catch((err) => {
-                if (!active) return;
-                setDocuments([]);
-                setError(errorMessage(err));
-            });
-        return () => {
-            active = false;
-        };
-    }, [workspaceId, projectId]);
+    // Cached per project: returning to this page shows the list at once and refreshes it quietly.
+    const docsQuery = useQuery(workspaceId && projectId ? queries.documents(workspaceId, projectId) : null);
+    const documents = docsQuery.data ?? (docsQuery.error ? [] : null);
+    const loadError = docsQuery.error && !docsQuery.data ? errorMessage(docsQuery.error) : null;
 
     if (!workspaceId || !projectId) return <NeedsProject what="Documents" />;
+    const docsKey = queries.documents(workspaceId, projectId).key;
 
     const visible = (documents ?? []).filter((d) =>
         `${d.title ?? ""} ${d.filename ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()),
@@ -62,7 +44,7 @@ export default function KnowledgePage() {
         if (!deleting) return;
         try {
             await deleteDocumentApi(workspaceId, projectId, deleting.id);
-            setDocuments((prev) => prev?.filter((d) => d.id !== deleting.id) ?? null);
+            setQueryData<DocumentItem[]>(docsKey, (prev) => prev?.filter((d) => d.id !== deleting.id));
             if (openDoc?.id === deleting.id) setOpenDoc(null);
             setNotice(`Deleted “${deleting.title || deleting.filename || "document"}”.`);
         } catch (err) {
@@ -89,7 +71,8 @@ export default function KnowledgePage() {
                 </Button>
             </header>
 
-            {error && <Alert onRetry={() => void load()} onDismiss={() => setError(null)}>{error}</Alert>}
+            {loadError && <Alert onRetry={() => void docsQuery.refetch()}>{loadError}</Alert>}
+            {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
             {notice && <Alert variant="success" onDismiss={() => setNotice(null)}>{notice}</Alert>}
 
             <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[18rem_1fr]">
@@ -169,7 +152,7 @@ export default function KnowledgePage() {
                 onUploaded={(job) => {
                     setUploading(false);
                     setNotice(job.is_duplicate ? "This document was already indexed." : job.message || "Document indexed.");
-                    void load().then(() => job.document_id && setOpenDoc({ id: job.document_id, chunk: null }));
+                    void docsQuery.refetch().then(() => job.document_id && setOpenDoc({ id: job.document_id, chunk: null }));
                 }}
             />
             <ConfirmDialog

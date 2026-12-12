@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { UNAUTHORIZED_EVENT, errorMessage, getCsrfToken } from "@/app/lib/api";
 import { CurrentUser, getCurrentUserApi, logoutApi } from "@/app/lib/auth";
+import { clearQueryCache } from "@/app/lib/query-cache";
 import {
     ProjectItem,
     WorkspaceItem,
@@ -90,6 +91,8 @@ export function WorkspaceProvider({
 
     const goToLogin = React.useCallback(
         (expired: boolean) => {
+            // Cached reads belong to the session that just ended.
+            clearQueryCache();
             const params = new URLSearchParams({ next: pathname || "/chat" });
             if (expired) params.set("expired", "1");
             router.replace(`/login?${params.toString()}`);
@@ -206,6 +209,7 @@ export function WorkspaceProvider({
         try {
             await logoutApi();
         } finally {
+            clearQueryCache();
             router.replace("/login");
         }
     }, [router]);
@@ -218,6 +222,7 @@ export function WorkspaceProvider({
     );
 
     const reloadSession = () => {
+        clearQueryCache();
         setProjectCache({});
         setState({ status: "loading" });
         setAttempt((n) => n + 1);
