@@ -72,6 +72,7 @@ async def handle_job_failure(
     else:
         job.status = "pending"
         delay = compute_backoff_seconds(retries)
+        job.run_after = datetime.now(UTC) + timedelta(seconds=delay)
         metrics_registry.inc("jobs_processed_total", {"status": "retry_scheduled"})
         logger.warning(
             "Job %s failed (attempt %d/%d); scheduled retry in %.2fs",
@@ -99,6 +100,7 @@ async def recover_stuck_jobs(
     recovered = 0
     for job in stuck_jobs:
         job.status = "pending"
+        job.run_after = None
         job.error_message = "Recovered from expired worker lease"
         job.updated_at = datetime.now(UTC)
         recovered += 1

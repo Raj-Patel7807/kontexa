@@ -229,15 +229,23 @@ async def test_repository_indexing_lifecycle_and_provenance() -> None:
         ai_gateway=ai_gateway,
     )
 
-    # 1. Initial Sync
-    job_res = await sync_service.sync_repository(
+    # 1. Initial Sync: the API only queues the job; a duplicate request reuses it
+    queued = await sync_service.sync_repository(
         workspace_id=ws_id,
         project_id=project_id,
         repository_id=repo_id,
         user_id=user_id,
         force_reindex=False,
     )
+    assert queued.status == "pending"
+    assert repo.status == "queued"
+    duplicate = await sync_service.sync_repository(
+        workspace_id=ws_id, project_id=project_id, repository_id=repo_id, user_id=user_id
+    )
+    assert duplicate.id == queued.id
+    assert len(session.sync_jobs) == 1
 
+    job_res = await sync_service.run_sync_job(session.sync_jobs[queued.id])
     assert job_res.status == "completed"
     # Mock tree has README.md and src/main.py (package-lock.json is filtered out)
     assert job_res.records_processed == 2
@@ -257,13 +265,15 @@ async def test_repository_indexing_lifecycle_and_provenance() -> None:
     assert "blob_sha" in sample_doc.metadata_
 
     # 2. Incremental Sync (No-op when commit has not changed)
-    job_res_2 = await sync_service.sync_repository(
+    queued_2 = await sync_service.sync_repository(
         workspace_id=ws_id,
         project_id=project_id,
         repository_id=repo_id,
         user_id=user_id,
         force_reindex=False,
     )
+    assert queued_2.id != queued.id
+    job_res_2 = await sync_service.run_sync_job(session.sync_jobs[queued_2.id])
     assert job_res_2.status == "completed"
     assert job_res_2.records_processed == 0  # Zero re-indexed records
     # Database document count should not duplicate

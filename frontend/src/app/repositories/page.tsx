@@ -150,7 +150,9 @@ export default function RepositoriesSyncPage() {
                 csrfToken,
             );
             setSuccessMsg(
-                `Sync job ${job.status}: ${job.records_processed} files processed.`,
+                job.status === "pending"
+                    ? "Sync queued. The worker will index the repository; progress appears below."
+                    : `Sync job ${job.status}.`,
             );
             // Refresh jobs list
             const updated = await listRepoSyncJobsApi(

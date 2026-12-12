@@ -30,6 +30,8 @@ from kontexa.services.workspaces import WorkspaceRole, WorkspaceService
 
 logger = logging.getLogger(__name__)
 
+REPO_SYNC_JOB = "github_repo_sync"
+
 
 class RepositorySyncService:
     """Orchestrates repository indexing, tree enumeration, and provenance tracking."""
@@ -112,16 +114,11 @@ class RepositorySyncService:
         force_reindex: bool = False,
         trigger: str = "manual",
     ) -> SyncJobResponse:
-        """Execute repository synchronization, incremental diffing, and chunk indexing.
+        """Queue a repository sync for the worker and return the pending job.
 
-        Guarantees:
-        - Atomic execution leases via SyncJob status.
-        - Incremental updates comparing commit SHA and file blob SHAs.
-        - Content deduplication (skips unchanged blobs).
-        - Rich provenance tracking: provider, repo, branch, path, commit SHA, blob SHA.
-        - Zero execution of repository code during parsing/indexing.
+        If a sync for the repository is already pending or running, that job is returned
+        instead of queuing a duplicate.
         """
-        # 1. Tenancy validation
         await self.ws_service.require_workspace_access(
             workspace_id=workspace_id,
             user_id=user_id,
@@ -132,61 +129,64 @@ class RepositorySyncService:
             project_id=project_id,
             user_id=user_id,
         )
+        repository = await self._get_repository(workspace_id, repository_id, project_id)
+        integration = await self._get_integration(repository)
 
-        repo_query = select(Repository).where(
-            Repository.id == repository_id,
-            Repository.workspace_id == workspace_id,
-            Repository.project_id == project_id,
-            Repository.deleted_at.is_(None),
+        active_query = select(SyncJob).where(
+            SyncJob.workspace_id == workspace_id,
+            SyncJob.job_type == REPO_SYNC_JOB,
+            SyncJob.status.in_(["pending", "running"]),
         )
-        repository = (await self.db.execute(repo_query)).scalar_one_or_none()
-        if not repository:
-            raise ResourceNotFoundError(f"Repository {repository_id} not found.")
+        for job in (await self.db.execute(active_query)).scalars().all():
+            same_repo = (job.metadata_ or {}).get("repository_id") == str(repository.id)
+            if same_repo and job.status in ("pending", "running"):
+                return self._job_response(job)
 
-        # 2. Acquire integration token
-        if not repository.integration_id:
-            # Fallback to finding active github integration in workspace
-            int_query = select(Integration).where(
-                Integration.workspace_id == workspace_id,
-                Integration.type == ConnectorType.GITHUB.value,
-                Integration.deleted_at.is_(None),
-                Integration.enabled.is_(True),
-            )
-            integration = (await self.db.execute(int_query)).scalar_one_or_none()
-        else:
-            int_query = select(Integration).where(
-                Integration.id == repository.integration_id,
-                Integration.deleted_at.is_(None),
-                Integration.enabled.is_(True),
-            )
-            integration = (await self.db.execute(int_query)).scalar_one_or_none()
-
-        if not integration or not integration.config or "encrypted_token" not in integration.config:
-            raise ResourceNotFoundError("Active GitHub integration credentials not found.")
-
-        access_token = decrypt_token(
-            integration.config["encrypted_token"],
-            key_material=self.settings.connector_encryption_key,
-        )
-
-        # 3. Create active SyncJob execution lease
-        now = datetime.now(UTC)
         sync_job = SyncJob(
             workspace_id=workspace_id,
             project_id=project_id,
             integration_id=integration.id,
-            job_type="github_repo_sync",
-            status="running",
+            job_type=REPO_SYNC_JOB,
+            status="pending",
             trigger=trigger,
-            started_at=now,
             records_processed=0,
             metadata_={
                 "repository_id": str(repository.id),
                 "repo_name": repository.full_name,
                 "force_reindex": force_reindex,
+                "requested_by": str(user_id),
             },
         )
         self.db.add(sync_job)
+        repository.status = "queued"
+        await self.db.flush()
+        return self._job_response(sync_job)
+
+    async def run_sync_job(self, sync_job: SyncJob) -> SyncJobResponse:
+        """Index the repository named by a claimed job (called by the worker).
+
+        Incremental: unchanged commits and blob SHAs are skipped, so re-running a job after
+        a crash or duplicate delivery does not duplicate documents. Repository code is never
+        executed. On error the exception propagates; the worker records retry/dead-letter.
+        """
+        meta = sync_job.metadata_ or {}
+        workspace_id = sync_job.workspace_id
+        project_id = sync_job.project_id
+        force_reindex = bool(meta.get("force_reindex", False))
+        requested_by = meta.get("requested_by")
+        user_id = uuid.UUID(requested_by) if requested_by else None
+
+        repository = await self._get_repository(
+            workspace_id, uuid.UUID(str(meta["repository_id"])), project_id
+        )
+        integration = await self._get_integration(repository)
+        access_token = decrypt_token(
+            integration.config["encrypted_token"] if integration.config else "",
+            key_material=self.settings.connector_encryption_key,
+        )
+
+        sync_job.status = "running"
+        sync_job.started_at = sync_job.started_at or datetime.now(UTC)
         repository.status = "indexing"
         await self.db.flush()
 
@@ -229,20 +229,7 @@ class RepositorySyncService:
                 repository.last_synced_at = datetime.now(UTC)
                 await self.db.flush()
 
-                return SyncJobResponse(
-                    id=sync_job.id,
-                    workspace_id=sync_job.workspace_id,
-                    project_id=sync_job.project_id,
-                    job_type=sync_job.job_type,
-                    status=sync_job.status,
-                    trigger=sync_job.trigger,
-                    started_at=sync_job.started_at,
-                    ended_at=sync_job.ended_at,
-                    records_processed=0,
-                    error_message=None,
-                    metadata=sync_job.metadata_ or {},
-                    created_at=sync_job.created_at,
-                )
+                return self._job_response(sync_job)
 
             # 5. Enumerate Git file tree
             tree_entries = await connector.get_repository_tree(
@@ -413,26 +400,57 @@ class RepositorySyncService:
 
             await self.db.flush()
 
-            return SyncJobResponse(
-                id=sync_job.id,
-                workspace_id=sync_job.workspace_id,
-                project_id=sync_job.project_id,
-                job_type=sync_job.job_type,
-                status=sync_job.status,
-                trigger=sync_job.trigger,
-                started_at=sync_job.started_at,
-                ended_at=sync_job.ended_at,
-                records_processed=sync_job.records_processed,
-                error_message=None,
-                metadata=sync_job.metadata_ or {},
-                created_at=sync_job.created_at,
-            )
+            return self._job_response(sync_job)
 
         except Exception as e:
             logger.error("Repository sync failed for %s: %s", repository.full_name, e)
-            sync_job.status = "failed"
-            sync_job.ended_at = datetime.now(UTC)
-            sync_job.error_message = str(e)
-            repository.status = "error"
-            await self.db.flush()
             raise
+
+    async def _get_repository(
+        self, workspace_id: uuid.UUID, repository_id: uuid.UUID, project_id: uuid.UUID | None
+    ) -> Repository:
+        repo_query = select(Repository).where(
+            Repository.id == repository_id,
+            Repository.workspace_id == workspace_id,
+            Repository.project_id == project_id,
+            Repository.deleted_at.is_(None),
+        )
+        repository = (await self.db.execute(repo_query)).scalar_one_or_none()
+        if not repository:
+            raise ResourceNotFoundError(f"Repository {repository_id} not found.")
+        return repository
+
+    async def _get_integration(self, repository: Repository) -> Integration:
+        """Find the enabled GitHub integration for a repository within its workspace."""
+        conditions = [
+            Integration.workspace_id == repository.workspace_id,
+            Integration.deleted_at.is_(None),
+            Integration.enabled.is_(True),
+        ]
+        if repository.integration_id:
+            conditions.append(Integration.id == repository.integration_id)
+        else:
+            conditions.append(Integration.type == ConnectorType.GITHUB.value)
+        integration = (
+            await self.db.execute(select(Integration).where(*conditions))
+        ).scalar_one_or_none()
+        if not integration or not integration.config or "encrypted_token" not in integration.config:
+            raise ResourceNotFoundError("Active GitHub integration credentials not found.")
+        return integration
+
+    @staticmethod
+    def _job_response(job: SyncJob) -> SyncJobResponse:
+        return SyncJobResponse(
+            id=job.id,
+            workspace_id=job.workspace_id,
+            project_id=job.project_id,
+            job_type=job.job_type,
+            status=job.status,
+            trigger=job.trigger,
+            started_at=job.started_at,
+            ended_at=job.ended_at,
+            records_processed=job.records_processed,
+            error_message=job.error_message,
+            metadata=job.metadata_ or {},
+            created_at=job.created_at,
+        )

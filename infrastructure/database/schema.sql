@@ -217,6 +217,7 @@ CREATE TABLE sync_jobs (
     trigger VARCHAR(20) NOT NULL DEFAULT 'manual',
     started_at TIMESTAMPTZ,
     ended_at TIMESTAMPTZ,
+    run_after TIMESTAMPTZ,
     records_processed INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
     metadata JSONB,
@@ -225,6 +226,7 @@ CREATE TABLE sync_jobs (
 );
 CREATE INDEX idx_sync_jobs_workspace ON sync_jobs (workspace_id);
 CREATE INDEX idx_sync_jobs_status ON sync_jobs (status);
+CREATE INDEX idx_sync_jobs_claim ON sync_jobs (status, run_after, created_at);
 
 CREATE TABLE approvals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

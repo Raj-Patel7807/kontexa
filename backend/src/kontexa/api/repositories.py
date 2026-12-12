@@ -23,9 +23,9 @@ router = APIRouter(
 @router.post(
     "/{repository_id}/sync",
     response_model=SyncJobResponse,
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(require_csrf)],
-    summary="Trigger repository indexing or incremental sync",
+    summary="Queue repository indexing or incremental sync for the worker",
 )
 async def trigger_repository_sync(
     workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
@@ -35,7 +35,7 @@ async def trigger_repository_sync(
     user: Annotated[User, Depends(get_current_user)],
     sync_service: Annotated[RepositorySyncService, Depends(get_repository_sync_service)],
 ) -> SyncJobResponse:
-    """Execute repository indexing, incremental diffing, and code chunk vectorization."""
+    """Queue a sync job; the worker indexes the repository and the job status shows progress."""
     return await sync_service.sync_repository(
         workspace_id=workspace_id,
         project_id=project_id,
