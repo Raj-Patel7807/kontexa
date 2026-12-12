@@ -109,6 +109,41 @@ class TestSecurityMiddleware:
         assert blocked.status_code == 429
         assert "Retry-After" in blocked.headers
 
+    def test_rate_limit_uses_redis_counter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        redis = MagicMock()
+        redis.incr = AsyncMock(side_effect=[1, 2])
+        redis.expire = AsyncMock()
+        monkeypatch.setattr("kontexa.database.redis.redis_client", redis)
+        app = FastAPI()
+        app.add_middleware(RateLimitMiddleware, default_limit=1, window_seconds=60)
+
+        @app.get("/api/test")
+        def api_test() -> dict[str, str]:
+            return {"status": "ok"}
+
+        client = TestClient(app)
+        assert client.get("/api/test").status_code == 200
+        assert client.get("/api/test").status_code == 429
+        redis.expire.assert_awaited_once()
+
+    def test_failing_handler_runs_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        redis = MagicMock()
+        redis.incr = AsyncMock(return_value=1)
+        redis.expire = AsyncMock()
+        monkeypatch.setattr("kontexa.database.redis.redis_client", redis)
+        app = FastAPI()
+        app.add_middleware(RateLimitMiddleware)
+        calls: list[int] = []
+
+        @app.post("/api/boom")
+        def boom() -> None:
+            calls.append(1)
+            raise RuntimeError("handler failed")
+
+        client = TestClient(app, raise_server_exceptions=False)
+        assert client.post("/api/boom").status_code == 500
+        assert len(calls) == 1
+
 
 class TestPrivacyService:
     """Verify workspace data export and purge enforce strict RBAC."""

@@ -65,42 +65,31 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         limit = self.auth_limit if is_auth_route else self.default_limit
 
         key = f"rl:{client_ip}:{bucket}"
+        if await self._count(key) > limit:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Too many requests. Please retry later.",
+                    }
+                },
+                headers={"Retry-After": str(self.window_seconds)},
+            )
+        return await call_next(request)
+
+    async def _count(self, key: str) -> int:
+        """Count this request in the window: Redis when reachable, else this process's memory."""
         try:
             from kontexa.database.redis import redis_client
 
-            count = await redis_client.incr(key)
+            count = int(await redis_client.incr(key))
             if count == 1:
                 await redis_client.expire(key, self.window_seconds)
-            if count > limit:
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "error": {
-                            "code": "RATE_LIMIT_EXCEEDED",
-                            "message": "Too many requests. Please retry later.",
-                        }
-                    },
-                    headers={"Retry-After": str(self.window_seconds)},
-                )
-            return await call_next(request)
+            return count
         except Exception:
-            # Fallback to in-memory sliding window when Redis is unavailable
             now = time.monotonic()
-            cutoff = now - self.window_seconds
-            recent = [ts for ts in self._hits[key] if ts > cutoff]
-            if len(recent) >= limit:
-                self._hits[key] = recent
-                return JSONResponse(
-                    status_code=429,
-                    content={
-                        "error": {
-                            "code": "RATE_LIMIT_EXCEEDED",
-                            "message": "Too many requests. Please retry later.",
-                        }
-                    },
-                    headers={"Retry-After": str(self.window_seconds)},
-                )
-
+            recent = [ts for ts in self._hits[key] if ts > now - self.window_seconds]
             recent.append(now)
             self._hits[key] = recent
-            return await call_next(request)
+            return len(recent)
