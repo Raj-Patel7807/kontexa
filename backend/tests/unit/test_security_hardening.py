@@ -94,7 +94,7 @@ class TestSecurityMiddleware:
         assert resp.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
         assert "Strict-Transport-Security" in resp.headers
 
-    def test_rate_limit_enforced(self) -> None:
+    def test_rate_limit_enforced(self, redis_unavailable: None) -> None:
         app = FastAPI()
         app.add_middleware(RateLimitMiddleware, default_limit=2, auth_limit=1, window_seconds=60)
 

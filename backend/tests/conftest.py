@@ -2,6 +2,8 @@
 
 import os
 
+import pytest
+
 # Settings is a module-level singleton. All env vars it requires must be present
 # before any test module is imported, even when tests mock the actual connections.
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test_db")
@@ -16,3 +18,14 @@ os.environ["APP_ENV"] = "test"
 
 # Isolate test collection from any DEBUG value set in the developer's shell.
 os.environ["DEBUG"] = "false"
+
+
+@pytest.fixture
+def redis_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Force code that uses the shared Redis client onto its no-Redis fallback."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    down = MagicMock()
+    down.incr = AsyncMock(side_effect=ConnectionError("redis down"))
+    down.expire = AsyncMock(side_effect=ConnectionError("redis down"))
+    monkeypatch.setattr("kontexa.database.redis.redis_client", down)
