@@ -60,7 +60,7 @@ class TestFailureModes:
         assert res.status == "unavailable"
         assert res.latency_ms >= 0
 
-    def test_rate_limiter_blocks_burst_traffic(self) -> None:
+    def test_rate_limiter_blocks_burst_traffic(self, redis_unavailable: None) -> None:
         from fastapi import FastAPI
 
         app = FastAPI()
@@ -74,3 +74,11 @@ class TestFailureModes:
         assert client.get("/api/v1/auth/login").status_code == 200
         assert client.get("/api/v1/auth/login").status_code == 200
         assert client.get("/api/v1/auth/login").status_code == 429
+
+    @pytest.mark.asyncio
+    async def test_unexpected_check_errors_report_unavailable(self) -> None:
+        async def driver_error() -> None:
+            raise RuntimeError("Event loop is closed")
+
+        res = await check_component("simulated_db", driver_error)
+        assert res.status == "unavailable"
