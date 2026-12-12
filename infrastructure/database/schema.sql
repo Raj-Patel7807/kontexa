@@ -154,8 +154,7 @@ CREATE TABLE document_chunks (
     CONSTRAINT uq_document_chunks_document_version_id_chunk_index
         UNIQUE (document_version_id, chunk_index)
 );
-CREATE INDEX idx_chunks_embedding ON document_chunks
-    USING ivfflat (embedding vector_l2_ops) WITH (lists = 100);
+-- No vector index: retrieval is an exact cosine scan scoped to one project (ADR-031).
 
 CREATE TABLE integrations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

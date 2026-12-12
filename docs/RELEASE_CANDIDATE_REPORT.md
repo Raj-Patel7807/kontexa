@@ -19,7 +19,7 @@ findings from the security review are fixed. These remain open before a public l
 | Backend lint | `uv run ruff check .` | PASS |
 | Backend format | `uv run ruff format --check .` | PASS (163 files) |
 | Backend types | `uv run mypy` | PASS (118 files) |
-| Migration heads | `uv run alembic heads` | single head `20261212_0005` |
+| Migration heads | `uv run alembic heads` | single head `20261212_0005` (Phase 04; `20261212_0006` after Phase 05) |
 | Backend tests, no services | `uv run pytest` | 335 passed, 9 skipped (PostgreSQL tests) |
 | Backend tests, PostgreSQL 16 + pgvector and Redis 7 | same, with `KONTEXA_TEST_DATABASE_URL`, `DATABASE_URL`, `REDIS_URL` | 344 passed |
 | Migration round trip | `alembic upgrade head`, `downgrade base`, `upgrade head` on an empty database | PASS |

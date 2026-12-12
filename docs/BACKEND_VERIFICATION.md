@@ -10,7 +10,7 @@ PostgreSQL 16 + pgvector in a disposable Docker container). Only what is listed 
 | Lint | `uv run ruff check .` | exit 0 |
 | Format | `uv run ruff format --check .` | exit 0, 161 files |
 | Types | `uv run mypy` | exit 0, 118 files |
-| Migration head | `uv run alembic heads` | single head `20261212_0005` |
+| Migration head | `uv run alembic heads` | single head `20261212_0005` (Phase 04; `20261212_0006` after Phase 05) |
 | Unit + integration tests | `uv run pytest` | **320 passed, 3 skipped** (PostgreSQL tests) |
 | With PostgreSQL | `KONTEXA_TEST_DATABASE_URL=postgresql+asyncpg://...:55432/kontexa_test uv run pytest` | **323 passed** |
 | Live migrations | `alembic upgrade head`, `downgrade 20261130_0004`, `upgrade head` on the container | all exit 0 |

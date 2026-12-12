@@ -84,13 +84,6 @@ class DocumentChunk(UUIDPrimaryKeyMixin, Base):
             "chunk_index",
             name="uq_document_chunks_document_version_id_chunk_index",
         ),
-        Index(
-            "idx_chunks_embedding",
-            "embedding",
-            postgresql_using="ivfflat",
-            postgresql_with={"lists": 100},
-            postgresql_ops={"embedding": "vector_l2_ops"},
-        ),
     )
 
     document_version_id: Mapped[uuid.UUID] = mapped_column(

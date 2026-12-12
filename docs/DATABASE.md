@@ -86,8 +86,8 @@ erDiagram
 ## 4. Vector Storage Specification
 
 - **Column**: `document_chunks.embedding` is defined as `VECTOR(1536)` (nullable).
-- **Index**: `idx_chunks_embedding` is an **IVFFlat** index configured with cosine distance (`vector_cosine_ops`) or L2 distance and `lists = 100`.
-- **Note on Dimensions**: The 1536-dimensional setting matches standard OpenAI embeddings (`text-embedding-3-small`, `text-embedding-ada-002`). If an alternative embedding model (such as Voyage AI 1024 or Gemini 768) is selected during Sprint 13, a migration will update the column definition and index parameters.
+- **Index**: none on the vector column. Retrieval orders by cosine distance (`<=>`) inside one workspace and project, so it runs as an exact scan. Migration `20261212_0006` dropped the original `ivfflat … vector_l2_ops` index, which that operator never used (ADR-031). When chunk volume needs it, add an HNSW `vector_cosine_ops` index together with pgvector iterative scans, so the tenant filter cannot empty the results.
+- **Dimensions**: 1536. OpenAI `text-embedding-3-small` returns 1536 natively; Gemini `gemini-embedding-2` is asked for 1536 through `outputDimensionality`. The provider rejects any vector of a different length.
 
 ---
 
