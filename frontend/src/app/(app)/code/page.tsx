@@ -9,15 +9,13 @@ import {
     CodeAnswerResponse,
 } from "@/app/lib/code";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge } from "@/components/ui";
+import { Badge, Button, PageHeader } from "@/components/ui";
 
-export default function CodeIntelligencePage() {
+function CodeIntelligencePageContent() {
     const {
         csrfToken,
         workspace: selectedWorkspace,
-        projects,
         project,
-        selectProject: setSelectedProjectId,
     } = useWorkspace();
     const selectedProjectId = project?.id ?? "";
 
@@ -104,47 +102,10 @@ export default function CodeIntelligencePage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Top Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
-                    <div>
-                        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                            <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
-                                &lt;/&gt;
-                            </span>
-                            Code Intelligence &amp; Repository Search
-                        </h1>
-                        <p className="text-sm text-zinc-400 mt-1">
-                            Language-aware AST parsing, symbol indexing, and
-                            commit-grounded codebase Q&amp;A.
-                        </p>
-                    </div>
-
-                    {/* Project Selector */}
-                    <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                            Project:
-                        </label>
-                        <select
-                            value={selectedProjectId}
-                            onChange={(e) => {
-                                setSelectedProjectId(e.target.value);
-                                setSearchResults([]);
-                                setQaResult(null);
-                                setHasSearched(false);
-                            }}
-                            disabled={projects.length === 0}
-                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
-                        >
-                            {projects.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                            {projects.length === 0 && (
-                                <option value="">No projects available</option>
-                            )}
-                        </select>
-                    </div>
-                </div>
+                <PageHeader
+                    title="Code search"
+                    description="Search indexed repository code and ask questions answered with file and line citations."
+                />
 
                 {/* Global Notifications */}
                 {errorMsg && (
@@ -169,7 +130,7 @@ export default function CodeIntelligencePage() {
                                 : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
-                        <span>Semantic &amp; Symbol Search</span>
+                        <span>Search</span>
                     </button>
                     <button
                         onClick={() => setActiveTab("qa")}
@@ -179,13 +140,7 @@ export default function CodeIntelligencePage() {
                                 : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
-                        <span>Ask Codebase</span>
-                        <Badge
-                            variant="default"
-                            className="text-[10px] bg-indigo-900/60 text-indigo-300 border-indigo-700"
-                        >
-                            Grounded Q&amp;A
-                        </Badge>
+                        <span>Ask the codebase</span>
                     </button>
                 </div>
 
@@ -199,7 +154,7 @@ export default function CodeIntelligencePage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="md:col-span-3">
                                     <label className="block text-xs font-semibold text-zinc-300 mb-1">
-                                        Search Query / Semantic Intent
+                                        What are you looking for?
                                     </label>
                                     <input
                                         type="text"
@@ -252,7 +207,7 @@ export default function CodeIntelligencePage() {
                                     >
                                         {submitting
                                             ? "Searching Codebase..."
-                                            : "Search Code"}
+                                            : "Search"}
                                     </Button>
                                 </div>
                             </div>
@@ -262,7 +217,7 @@ export default function CodeIntelligencePage() {
                         <div className="space-y-4">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                                    Search Citations{" "}
+                                    Results{" "}
                                     {hasSearched &&
                                         `(${searchResults.length} matches)`}
                                 </h2>
@@ -411,8 +366,8 @@ export default function CodeIntelligencePage() {
                                             }`}
                                         >
                                             {qaResult.grounded
-                                                ? "Verified Grounded"
-                                                : "Partial Evidence"}
+                                                ? "Grounded in code"
+                                                : "Limited evidence"}
                                         </Badge>
                                     </div>
                                     <div className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
@@ -472,4 +427,10 @@ export default function CodeIntelligencePage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function CodeIntelligencePage() {
+    const { workspace, project } = useWorkspace();
+    return <CodeIntelligencePageContent key={`${workspace?.id}:${project?.id}`} />;
 }

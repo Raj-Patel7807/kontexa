@@ -13,16 +13,14 @@ import {
     ToolExecutionResponse,
 } from "@/app/lib/tools";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge } from "@/components/ui";
+import { Badge, Button, PageHeader } from "@/components/ui";
 
-export default function ToolsApprovalsPage() {
+function ToolsApprovalsPageContent() {
     const {
         user,
         csrfToken,
         workspace: selectedWorkspace,
-        projects,
         project,
-        selectProject: setSelectedProjectId,
     } = useWorkspace();
     const selectedProjectId = project?.id ?? "";
 
@@ -264,48 +262,10 @@ export default function ToolsApprovalsPage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Top Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
-                    <div>
-                        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                            <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
-                                🛡️
-                            </span>
-                            Tool Registry &amp; Human Approval Policies
-                        </h1>
-                        <p className="text-sm text-zinc-400 mt-1">
-                            Typed tool schemas, read/write risk tiers, immutable
-                            plan hashing, and gated human verification.
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                            Project:
-                        </label>
-                        <select
-                            value={selectedProjectId}
-                            onChange={(e) => {
-                                setSelectedProjectId(e.target.value);
-                                if (selectedWorkspace)
-                                    loadToolsAndApprovals(
-                                        selectedWorkspace.id,
-                                        e.target.value,
-                                    );
-                            }}
-                            disabled={projects.length === 0}
-                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
-                        >
-                            {projects.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.name}
-                                </option>
-                            ))}
-                            {projects.length === 0 && (
-                                <option value="">No projects available</option>
-                            )}
-                        </select>
-                    </div>
-                </div>
+                <PageHeader
+                    title="Tools & approvals"
+                    description="Tools the agent can call, their risk level, and the write actions waiting for your approval."
+                />
 
                 {/* Global Notifications */}
                 {errorMsg && (
@@ -341,7 +301,7 @@ export default function ToolsApprovalsPage() {
                                 : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
-                        <span>Tool Registry &amp; Dispatch</span>
+                        <span>Tools</span>
                         <Badge
                             variant="default"
                             className="text-[10px] bg-zinc-800 text-zinc-300"
@@ -357,7 +317,7 @@ export default function ToolsApprovalsPage() {
                                 : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
-                        <span>Action Approvals</span>
+                        <span>Approvals</span>
                         <Badge
                             variant="default"
                             className="text-[10px] bg-amber-950 text-amber-300 border-amber-800"
@@ -498,8 +458,8 @@ export default function ToolsApprovalsPage() {
                                         <div className="flex justify-between items-center pt-2">
                                             <div className="text-xs text-zinc-500">
                                                 {selectedTool.requires_approval
-                                                    ? "Write action: Unapproved execution will be rejected"
-                                                    : "Read-only: Safe direct execution"}
+                                                    ? "Write tool: runs only after an approval"
+                                                    : "Read-only: runs immediately"}
                                             </div>
                                             <Button
                                                 type="submit"
@@ -507,8 +467,8 @@ export default function ToolsApprovalsPage() {
                                                 className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs px-5 py-2"
                                             >
                                                 {submitting
-                                                    ? "Executing..."
-                                                    : "Execute Tool"}
+                                                    ? "Running…"
+                                                    : "Run tool"}
                                             </Button>
                                         </div>
                                     </form>
@@ -761,4 +721,10 @@ export default function ToolsApprovalsPage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function ToolsApprovalsPage() {
+    const { workspace, project } = useWorkspace();
+    return <ToolsApprovalsPageContent key={`${workspace?.id}:${project?.id}`} />;
 }

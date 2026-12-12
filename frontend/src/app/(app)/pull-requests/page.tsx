@@ -12,15 +12,13 @@ import {
     DraftPRResponse,
 } from "@/app/lib/pull_requests";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge, Skeleton } from "@/components/ui";
+import { Badge, Button, PageHeader, Skeleton } from "@/components/ui";
 
-export default function PullRequestsPage() {
+function PullRequestsPageContent() {
     const {
         csrfToken,
         workspace: selectedWorkspace,
-        projects,
         project,
-        selectProject: setSelectedProjectId,
     } = useWorkspace();
     const selectedProjectId = project?.id ?? "";
 
@@ -97,11 +95,10 @@ export default function PullRequestsPage() {
                 `fix: implement changes for ${summary.task_goal.slice(0, 40)}`,
             );
             setPrBody(
-                `## Kontexa Automated Task Resolution\n\n` +
-                    `**Task Goal**: ${summary.task_goal}\n\n` +
-                    `### Verification\n- Tests: ${summary.test_runs_passed ? "PASSED" : "FAILED"}\n` +
-                    `- Changes verified in isolated environment.\n\n` +
-                    `> [!NOTE]\n> Created as a Draft PR. Human review and explicit merge required.`,
+                `## Summary\n\n${summary.task_goal}\n\n` +
+                    `## Checks\n- Syntax check: ${summary.test_runs_passed ? "passed" : "failed"}\n` +
+                    `- Tests were not run. Please run them before merging.\n\n` +
+                    `Opened as a draft from an approved Kontexa task plan.`,
             );
             setProposedBranch(summary.proposed_branch);
             setBaseBranch(summary.base_branch);
@@ -169,15 +166,10 @@ export default function PullRequestsPage() {
     return (
         <>
             <div className="p-6 max-w-6xl mx-auto space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-white">
-                        GitHub Pull Request Review
-                    </h1>
-                    <p className="text-sm text-zinc-400 mt-1">
-                        Gated review and draft PR creation for verified agent
-                        task patches. Automatic merging is strictly prohibited.
-                    </p>
-                </div>
+                <PageHeader
+                    title="Pull requests"
+                    description="Review an approved task's patch, then open it as a draft pull request. Nothing is merged for you."
+                />
 
                 {errorMsg && (
                     <div className="p-4 rounded-lg bg-red-950/40 border border-red-800/80 text-sm text-red-200">
@@ -201,27 +193,8 @@ export default function PullRequestsPage() {
                         {/* Selection Form */}
                         <div className="lg:col-span-1 space-y-4 bg-zinc-900 border border-zinc-800 rounded-xl p-5">
                             <h2 className="text-base font-semibold text-white">
-                                Select Verified Task
+                                Choose an approved task
                             </h2>
-
-                            <div>
-                                <label className="text-xs font-medium text-zinc-400 block mb-1">
-                                    Project
-                                </label>
-                                <select
-                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200"
-                                    value={selectedProjectId}
-                                    onChange={(e) =>
-                                        setSelectedProjectId(e.target.value)
-                                    }
-                                >
-                                    {projects.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
 
                             <div>
                                 <label className="text-xs font-medium text-zinc-400 block mb-1">
@@ -265,7 +238,7 @@ export default function PullRequestsPage() {
                                 >
                                     {tasks.length === 0 ? (
                                         <option value="">
-                                            No completed verified tasks
+                                            No completed tasks yet
                                         </option>
                                     ) : (
                                         tasks.map((t) => (
@@ -421,11 +394,10 @@ export default function PullRequestsPage() {
                                         </div>
 
                                         <div className="p-3 rounded-lg bg-amber-950/20 border border-amber-800/40 text-xs text-amber-200">
-                                            <strong>Policy Check</strong>:
-                                            Submitting opens a gated Draft Pull
-                                            Request on GitHub. Automatic merging
-                                            is strictly disabled. An immutable
-                                            audit record will be registered.
+                                            This opens a draft pull request on a
+                                            new branch. Kontexa never merges it,
+                                            and the action is recorded in the
+                                            audit log.
                                         </div>
 
                                         <Button
@@ -509,4 +481,10 @@ export default function PullRequestsPage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function PullRequestsPage() {
+    const { workspace, project } = useWorkspace();
+    return <PullRequestsPageContent key={`${workspace?.id}:${project?.id}`} />;
 }

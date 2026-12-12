@@ -12,9 +12,9 @@ import {
     CrossSourceQueryResponse,
 } from "@/app/lib/context_graph";
 import { useWorkspace } from "@/components/workspace-provider";
-import { Button, Badge, Skeleton } from "@/components/ui";
+import { Badge, Button, PageHeader, Skeleton } from "@/components/ui";
 
-export default function ContextGraphPage() {
+function ContextGraphPageContent() {
     const {
         csrfToken,
         workspace: selectedWorkspace,
@@ -120,7 +120,7 @@ export default function ContextGraphPage() {
                 csrfToken,
             );
             setSuccessMsg(
-                `Successfully correlated Linear & GitHub! Synced ${res.nodes_synced} nodes and established ${res.edges_created} explainable relations.`,
+                `Synced ${res.nodes_synced} items and ${res.edges_created} links.`,
             );
             await loadNodes(selectedWorkspace.id, filterProvider);
         } catch (err: unknown) {
@@ -159,29 +159,19 @@ export default function ContextGraphPage() {
     return (
         <>
             <div className="p-6 max-w-7xl mx-auto space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-white">
-                            Cross-Tool Context Graph
-                        </h1>
-                        <p className="text-sm text-zinc-400 mt-1">
-                            Normalized artifact graph connecting GitHub code/PRs
-                            with Linear project management issues.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-2">
+                <PageHeader
+                    title="Context graph"
+                    description="Linear issues linked to the GitHub pull requests that resolve them, matched by branch name."
+                    actions={
                         <Button
                             variant="outline"
                             onClick={handleSyncLinearAndGitHub}
                             disabled={syncing || !selectedProjectId}
-                            className="bg-indigo-950/40 border-indigo-700/80 text-indigo-300 hover:bg-indigo-900/60"
                         >
-                            {syncing
-                                ? "Correlating Sources..."
-                                : "Sync & Correlate Linear + GitHub"}
+                            {syncing ? "Syncing…" : "Sync Linear and GitHub"}
                         </Button>
-                    </div>
-                </div>
+                    }
+                />
 
                 {errorMsg && (
                     <div className="p-4 rounded-lg bg-red-950/40 border border-red-800/80 text-sm text-red-200">
@@ -203,7 +193,7 @@ export default function ContextGraphPage() {
                     >
                         <input
                             type="text"
-                            placeholder="Ask a cross-source question (e.g. 'timing leak auth', 'ENG-101')"
+                            placeholder="Search issues and pull requests, e.g. 'auth timeout' or 'ENG-101'"
                             className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-sm text-zinc-200 focus:outline-none focus:border-indigo-500 font-mono"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -215,7 +205,7 @@ export default function ContextGraphPage() {
                         >
                             {searching
                                 ? "Searching Graph..."
-                                : "Cross-Source Query"}
+                                : "Ask"}
                         </Button>
                     </form>
 
@@ -224,7 +214,7 @@ export default function ContextGraphPage() {
                         <div className="mt-4 pt-4 border-t border-zinc-800 space-y-4">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-sm font-semibold text-white">
-                                    Synthesized Cross-Source Answer
+                                    Answer
                                 </h3>
                                 <Badge
                                     variant={
@@ -352,8 +342,8 @@ export default function ContextGraphPage() {
 
                             {nodes.length === 0 ? (
                                 <div className="py-8 text-center text-xs text-zinc-400">
-                                    No normalized context nodes found. Click
-                                    Sync & Correlate above to ingest.
+                                    Nothing synced yet. Connect GitHub and
+                                    Linear, then press Sync.
                                 </div>
                             ) : (
                                 <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
@@ -622,4 +612,10 @@ export default function ContextGraphPage() {
             </div>
         </>
     );
+}
+
+/** Remount on a workspace or project switch so results from another project never linger. */
+export default function ContextGraphPage() {
+    const { workspace, project } = useWorkspace();
+    return <ContextGraphPageContent key={`${workspace?.id}:${project?.id}`} />;
 }
