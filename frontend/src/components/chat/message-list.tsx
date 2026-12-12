@@ -4,6 +4,7 @@ import * as React from "react";
 import type { MessageItem } from "@/app/lib/conversations";
 import { Markdown } from "@/components/markdown";
 import { CheckIcon, CopyIcon } from "@/components/ui";
+import { LogoMark } from "@/components/brand/logo";
 
 export interface MessageListProps {
     messages: MessageItem[];
@@ -61,12 +62,7 @@ function AssistantMessage({
 }) {
     return (
         <div className="group flex gap-3">
-            <span
-                aria-hidden="true"
-                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-[11px] font-semibold text-white shadow-glow"
-            >
-                K
-            </span>
+            <LogoMark size={28} className="mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1 pt-0.5">
                 <p className="sr-only">Kontexa said:</p>
                 {failed ? (

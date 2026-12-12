@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -12,10 +12,35 @@ const geistMono = Geist_Mono({
     subsets: ["latin"],
 });
 
+const description =
+    "Kontexa brings your GitHub repositories and documents into one workspace and answers " +
+    "questions about them with citations to the exact source.";
+
 export const metadata: Metadata = {
-    title: "Kontexa — AI Workspace for Software Engineers",
-    description:
-        "Context-aware AI workspace and intelligent developer platform for modern codebases.",
+    // Absolute URLs for social cards; NEXT_PUBLIC_APP_URL is the deployed frontend origin.
+    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+    title: {
+        default: "Kontexa — Answers from your code and docs, with sources",
+        template: "%s · Kontexa",
+    },
+    description,
+    applicationName: "Kontexa",
+    openGraph: {
+        type: "website",
+        siteName: "Kontexa",
+        title: "Kontexa — Answers from your code and docs, with sources",
+        description,
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "Kontexa — Answers from your code and docs, with sources",
+        description,
+    },
+};
+
+export const viewport: Viewport = {
+    themeColor: "#09090b",
+    colorScheme: "dark",
 };
 
 export default function RootLayout({

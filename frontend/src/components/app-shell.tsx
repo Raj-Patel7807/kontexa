@@ -34,6 +34,7 @@ import {
     WorkflowIcon,
     XIcon,
 } from "@/components/ui";
+import { Logo } from "@/components/brand/logo";
 
 type NavItem = { name: string; href: string; Icon: (p: { className?: string }) => React.ReactNode };
 
@@ -96,14 +97,8 @@ function NavLink({ href, name, Icon, pathname, onNavigate, onIntent }: NavItem &
 
 function Brand() {
     return (
-        <Link href="/chat" className="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-white">
-            <span
-                aria-hidden="true"
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-xs shadow-glow"
-            >
-                K
-            </span>
-            Kontexa
+        <Link href="/chat" className="flex items-center" aria-label="Kontexa, go to chat">
+            <Logo />
         </Link>
     );
 }

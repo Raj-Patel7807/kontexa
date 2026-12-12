@@ -17,6 +17,7 @@ import {
   SparklesIcon,
   UsersIcon,
 } from "@/components/ui";
+import { Logo, LogoMark } from "@/components/brand/logo";
 
 type Preview = "docs" | "code" | "pr";
 
@@ -73,14 +74,6 @@ const SECURITY = [
   { icon: SparklesIcon, text: "Retrieved content is treated as untrusted data, not as instructions" },
 ];
 
-function Logo() {
-  return (
-    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-xs font-semibold text-white shadow-glow">
-      K
-    </span>
-  );
-}
-
 function PreviewBody({ tab }: { tab: Preview }) {
   if (tab === "docs") {
     return (
@@ -89,9 +82,7 @@ function PreviewBody({ tab }: { tab: Preview }) {
           How do we roll back a bad release?
         </div>
         <div className="flex gap-3">
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-mono text-[11px] font-semibold text-white">
-            K
-          </span>
+          <LogoMark size={28} className="mt-0.5 shrink-0" />
           <div className="min-w-0 space-y-3 text-sm leading-relaxed text-zinc-300">
             <p>
               Redeploy the previous image tag from the deploy dashboard, then confirm{" "}
@@ -162,6 +153,34 @@ function PreviewBody({ tab }: { tab: Preview }) {
   );
 }
 
+const REPO_URL = "https://github.com/Raj-Patel7807/kontexa";
+
+const FOOTER_COLUMNS: { title: string; links: { label: string; href: string; external?: boolean }[] }[] = [
+  {
+    title: "Product",
+    links: [
+      { label: "Features", href: "#features" },
+      { label: "How it works", href: "#how-it-works" },
+      { label: "Security", href: "#security" },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { label: "Sign in", href: "/login" },
+      { label: "Create account", href: "/register" },
+    ],
+  },
+  {
+    title: "Open source",
+    links: [
+      { label: "GitHub", href: REPO_URL, external: true },
+      { label: "Documentation", href: `${REPO_URL}#readme`, external: true },
+      { label: "Security policy", href: `${REPO_URL}/blob/main/SECURITY.md`, external: true },
+    ],
+  },
+];
+
 export default function Home() {
   const [tab, setTab] = useState<Preview>("docs");
 
@@ -169,9 +188,8 @@ export default function Home() {
     <div className="min-h-screen overflow-x-hidden bg-canvas text-zinc-100">
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-canvas/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center" aria-label="Kontexa home">
             <Logo />
-            <span className="text-[15px] font-semibold tracking-tight text-white">Kontexa</span>
           </Link>
           <nav aria-label="Primary" className="hidden items-center gap-7 text-sm text-zinc-400 md:flex">
             <a href="#features" className="transition-colors hover:text-white">
@@ -379,19 +397,43 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-white/[0.06]">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm text-zinc-500 sm:flex-row">
-          <span className="flex items-center gap-2.5">
+        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="space-y-3">
             <Logo />
-            Kontexa
-          </span>
-          <div className="flex items-center gap-6">
-            <Link href="/login" className="transition-colors hover:text-zinc-300">
-              Sign in
-            </Link>
-            <Link href="/register" className="transition-colors hover:text-zinc-300">
-              Create account
-            </Link>
+            <p className="max-w-xs text-sm leading-relaxed text-zinc-500">
+              Answers from your code and docs, with sources. Changes only after you approve them.
+            </p>
           </div>
+          {FOOTER_COLUMNS.map((column) => (
+            <nav key={column.title} aria-label={column.title} className="space-y-3 text-sm">
+              <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-400">{column.title}</h2>
+              <ul className="space-y-2">
+                {column.links.map((link) => (
+                  <li key={link.label}>
+                    {link.external ? (
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-zinc-500 transition-colors hover:text-zinc-200"
+                      >
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link href={link.href} className="text-zinc-500 transition-colors hover:text-zinc-200">
+                        {link.label}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+        <div className="border-t border-white/[0.04]">
+          <p className="mx-auto max-w-6xl px-6 py-5 text-xs text-zinc-600">
+            © 2026 Kontexa · Open source under the Apache License 2.0
+          </p>
         </div>
       </footer>
     </div>

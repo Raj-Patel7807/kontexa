@@ -60,7 +60,8 @@ Both images are built from the repository root (the build context is `.`; the ro
 2. Wait for `kontexa-api` to pass `/ready`, then check that the worker's log shows
    `Worker service ready for background jobs.`
 3. **Vercel**: import the repository with root directory `frontend/`. Set `NEXT_PUBLIC_API_URL`
-   to the API origin, then deploy. Security headers come from `next.config.ts`.
+   to the API origin and `NEXT_PUBLIC_APP_URL` to the Vercel origin, then deploy. Security
+   headers come from `next.config.ts`.
 4. Set `CORS_ORIGINS` on the API to the exact Vercel origin, and redeploy the API if it changed.
 5. Smoke test:
    - `curl https://<api>/ready` returns 200, with database and redis `ok`.
@@ -97,10 +98,10 @@ the worker needs the shared secrets too.
 | `LOG_LEVEL` | API, Worker | no | Default `INFO`. |
 | `SESSION_MAX_AGE_SECONDS` | API | no | Default 30 days. |
 | `NEXT_PUBLIC_API_URL` | Frontend | yes | API origin. Public; set at build time. |
+| `NEXT_PUBLIC_APP_URL` | Frontend | recommended | The frontend's own public origin, used for absolute URLs in link previews. Defaults to `http://localhost:3000`. |
 | `BACKEND_URL` | Frontend (Docker only) | no | Adds a `/api/*` rewrite for self-hosting. Leave unset on Vercel. |
 
-`NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_APP_ENV` appear in `frontend/.env.example`, but the code
-does not read them.
+`NEXT_PUBLIC_APP_ENV` appears in `frontend/.env.example`, but the code does not read it.
 
 ### Startup refuses unsafe configuration
 
