@@ -18,6 +18,8 @@ import {
   UsersIcon,
 } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { ContextGraph3D, GRAPH_LEGEND } from "@/components/landing/context-graph-3d";
+import { TiltCard } from "@/components/landing/tilt-card";
 
 type Preview = "docs" | "code" | "pr";
 
@@ -252,7 +254,7 @@ export default function Home() {
               </Link>
             </div>
 
-            <div className="relative mx-auto mt-16 max-w-4xl text-left animate-scale-in [animation-delay:240ms]">
+            <TiltCard max={3} className="mx-auto mt-16 max-w-4xl rounded-2xl text-left animate-scale-in [animation-delay:240ms]">
               <div aria-hidden="true" className="absolute -inset-px rounded-2xl bg-gradient-to-b from-white/15 to-transparent" />
               <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-zinc-950/90 shadow-pop backdrop-blur">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
@@ -283,7 +285,7 @@ export default function Home() {
                   <PreviewBody tab={tab} />
                 </div>
               </div>
-            </div>
+            </TiltCard>
           </div>
         </section>
 
@@ -317,9 +319,9 @@ export default function Home() {
           </div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, body }) => (
-              <div
+              <TiltCard
                 key={title}
-                className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-surface/60 p-6 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-white/15"
+                className="group overflow-hidden rounded-2xl border border-white/[0.07] bg-surface/60 p-6 hover:border-white/15"
               >
                 <div
                   aria-hidden="true"
@@ -330,8 +332,39 @@ export default function Home() {
                 </span>
                 <h3 className="mt-5 font-semibold text-white">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-400">{body}</p>
-              </div>
+              </TiltCard>
             ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="graph-heading" className="border-t border-white/[0.06]">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-24 md:grid-cols-[1fr_1.15fr]">
+            <div>
+              <p className="text-sm font-medium text-indigo-300">Context graph</p>
+              <h2 id="graph-heading" className="mt-2 text-3xl font-semibold tracking-tight text-gradient sm:text-4xl">
+                See how your work connects
+              </h2>
+              <p className="mt-3 text-zinc-400">
+                Kontexa links Linear issues to the GitHub pull requests that implement or resolve them, so you can
+                follow a ticket to the change and the repository it landed in.
+              </p>
+              <ul className="mt-6 flex flex-wrap gap-4 text-sm text-zinc-300">
+                {GRAPH_LEGEND.map((item) => (
+                  <li key={item.label} className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full" style={{ background: `rgb(${item.rgb})` }} />
+                    {item.label}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 text-xs text-zinc-500">Example graph. Drag to turn it, point at a node to see its name.</p>
+            </div>
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-8 rounded-full bg-[radial-gradient(closest-side,rgb(99_102_241/0.18),transparent)]"
+              />
+              <ContextGraph3D className="aspect-square w-full max-w-[32rem] md:ml-auto" />
+            </div>
           </div>
         </section>
 

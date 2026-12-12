@@ -3,14 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import {
-  loginApi,
-  initGoogleOAuthLoginApi,
-  initGitHubOAuthLoginApi,
-} from "../lib/auth";
-import { GitHubIcon } from "@/components/ui";
+import { loginApi } from "../lib/auth";
 import { NEXT_PATH_KEY, safeNextPath } from "../lib/navigation";
 import { Logo } from "@/components/brand/logo";
+import { FormError, OAuthButtons } from "@/components/auth/oauth-buttons";
+import { describeError, type FriendlyError } from "@/app/lib/errors";
 
 export default function LoginPage() {
   return (
@@ -24,7 +21,7 @@ function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FriendlyError | null>(null);
   const [loading, setLoading] = useState(false);
   const params = useSearchParams();
   const nextPath = safeNextPath(params.get("next"));
@@ -47,11 +44,7 @@ function LoginForm() {
       await loginApi({ email, password });
       router.push(nextPath);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "An unexpected authentication error occurred."
-      );
+      setError(describeError(err, "Sign-in failed"));
     } finally {
       setLoading(false);
     }
@@ -92,56 +85,9 @@ function LoginForm() {
               {notice}
             </div>
           )}
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-500/25 bg-rose-500/[0.08] px-3 py-2.5 text-sm text-rose-200 animate-slide-up"
-            >
-              {error}
-            </div>
-          )}
+          {error && <FormError error={error} />}
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const res = await initGoogleOAuthLoginApi();
-                  window.location.assign(res.authorization_url);
-                } catch (err: unknown) {
-                  setError(
-                    err instanceof Error ? err.message : "Google sign-in failed."
-                  );
-                }
-              }}
-              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 text-sm font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-                <path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h5.9a5 5 0 0 1-2.2 3.3v2.8h3.6c2.1-1.9 3.2-4.8 3.2-8.1Z" />
-                <path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23Z" />
-                <path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 10l3.7-2.9Z" />
-                <path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4Z" />
-              </svg>
-              Google
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const res = await initGitHubOAuthLoginApi();
-                  window.location.assign(res.authorization_url);
-                } catch (err: unknown) {
-                  setError(
-                    err instanceof Error ? err.message : "GitHub sign-in failed."
-                  );
-                }
-              }}
-              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 text-sm font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.06]"
-            >
-              <GitHubIcon className="h-4 w-4" />
-              GitHub
-            </button>
-          </div>
+          <OAuthButtons onError={setError} />
 
           <div className="relative">
             <div className="absolute inset-0 flex items-center">

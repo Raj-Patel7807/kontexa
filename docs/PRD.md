@@ -132,6 +132,9 @@ mock AI provider. No live external provider (Google, GitHub, Linear, Gemini) was
 | Quality | End-to-end journeys and cross-tenant denial | Implemented | `test_e2e_journeys_postgres.py` (runs in CI with PostgreSQL) |
 | Frontend | App shell, auth pages, navigation, command menu | Implemented | `(app)/layout.tsx`, `app-shell.tsx`, `command-palette.tsx`. Developer tool pages were reviewed in a browser but not exercised with a connected repository. |
 | Frontend | Branding: logo, app icons, link previews, page titles, 404 and error pages | Implemented | `components/brand/logo.tsx`, `app/icon.svg`, `apple-icon.tsx`, `opengraph-image.tsx`, `manifest.ts`, `not-found.tsx`, `error.tsx`; checked in a browser against the production image |
+| Frontend | Sign-in callback screens with progress, plain-language errors and retry; outage-aware error messages | Implemented | `components/auth/auth-callback.tsx`, `login-callback.tsx`, `app/lib/errors.ts`; checked in a browser with expired, cancelled and 503 responses |
+| Frontend | Landing page interaction: pointer tilt and a draggable example context graph; no automatic motion under reduced motion | Implemented | `components/landing/tilt-card.tsx`, `context-graph-3d.tsx`; checked in a browser at desktop and phone widths |
+| API | Database outage returns 503 `SERVICE_UNAVAILABLE` with `Retry-After` instead of 500 | Implemented | `core/exceptions.py`; `test_errors.py` |
 | Frontend | Client data cache and hover prefetch | Implemented | `app/lib/query-cache.ts`, `use-query.ts`, `queries.ts`; `query-cache.test.ts` |
 | Frontend | Automated tests | Partial | 26 unit tests for pure modules. No component or end-to-end browser tests. |
 | Infra | Docker Compose, CI, Render and Vercel config | Implemented | Images built and the Compose stack run locally. CI is defined but has not run on GitHub. |

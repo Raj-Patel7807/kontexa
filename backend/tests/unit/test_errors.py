@@ -59,6 +59,14 @@ async def trigger_unhandled() -> None:
     raise RuntimeError("Unexpected internal crash with sensitive database credentials")
 
 
+@dummy_errors_router.get("/database-down")
+async def trigger_database_down() -> None:
+    try:
+        raise ConnectionRefusedError("connect to 10.0.0.5:5432 failed")
+    except ConnectionRefusedError as exc:
+        raise RuntimeError("pool checkout failed") from exc
+
+
 @dummy_errors_router.post("/validate-body")
 async def validate_body(payload: ItemPayload) -> dict[str, str]:
     return {"status": "ok", "name": payload.name}
@@ -240,3 +248,21 @@ async def test_unhandled_exception_masks_internal_details(error_app) -> None:
     assert data["code"] == "INTERNAL_SERVER_ERROR"
     assert data["request_id"] == "req-crash"
     assert "credentials" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_database_outage_returns_503_without_details(error_app) -> None:
+    """A failed database connection, even when wrapped, is a temporary 503, not a crash."""
+    async with AsyncClient(
+        transport=ASGITransport(app=error_app, raise_app_exceptions=False), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            "/test-errors/database-down", headers={"x-request-id": "req-db"}
+        )
+
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "30"
+    data = response.json()
+    assert data["code"] == "SERVICE_UNAVAILABLE"
+    assert data["request_id"] == "req-db"
+    assert "10.0.0.5" not in response.text
