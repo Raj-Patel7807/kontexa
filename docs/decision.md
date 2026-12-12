@@ -365,3 +365,17 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: the image is smaller (466 MB to 343 MB) and runs non-root, and signals reach the server. The schema is always migrated before the app starts.
     - _Negative_: commands inside the container no longer go through uv, so anything that used `uv run` in the image had to change. Local development still uses uv.
+
+## ADR-033: In-House Client Query Cache
+
+- **Status**: Accepted (2026-12-12)
+- **Context**:
+    - Navigation was already client-side, but every page refetched its lists on each visit and showed skeletons again.
+    - The app reads a handful of list endpoints and needs no server-state library features beyond caching.
+- **Decision**:
+    - Add a small module-level cache (`app/lib/query-cache.ts`) with a `useQuery` hook: stale-while-revalidate (30 s default), in-flight dedup, local writes that a late response cannot overwrite, prefix invalidation and refetch on focus.
+    - Sidebar links prefetch their page's data on hover or focus. The cache is cleared on sign-out and when the session is lost.
+    - No new dependency.
+- **Consequences**:
+    - _Positive_: revisiting a page renders at once; mutations update lists without a reload.
+    - _Negative_: no garbage collection or retry policy; entries live until sign-out. Adopt a library such as TanStack Query if those become necessary.
