@@ -40,8 +40,9 @@ def reciprocal_rank_fusion(
 ) -> dict[tuple[uuid.UUID, int], float]:
     """Compute Reciprocal Rank Fusion (RRF) scores across vector and lexical rankings.
 
-    RRF formula: Score(d) = sum(weight / (k + rank))
-    This normalizes scores across disparate scoring distributions without arbitrary scaling.
+    RRF formula: Score(d) = sum(weight / (k + rank)), divided by the best attainable score so
+    that a chunk ranked first by both searches scores 1.0. Without that scaling the maximum is
+    1 / (k + 1), and any ``min_score`` above it rejects every chunk.
     """
     rrf_scores: dict[tuple[uuid.UUID, int], float] = {}
 
@@ -53,7 +54,8 @@ def reciprocal_rank_fusion(
         key = (doc_id, chunk_idx)
         rrf_scores[key] = rrf_scores.get(key, 0.0) + (lexical_weight / (k + rank))
 
-    return rrf_scores
+    best_possible = (vector_weight + lexical_weight) / (k + 1)
+    return {key: score / best_possible for key, score in rrf_scores.items()}
 
 
 class HybridSearchEngine:
