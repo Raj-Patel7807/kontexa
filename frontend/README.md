@@ -9,6 +9,8 @@ Next.js 16 App Router client for the Kontexa API. All pages are client component
 - `src/app/login`, `register`, `auth/*/callback` - sign-in flows.
 - `src/app/lib/api.ts` - the only `fetch` wrapper: API base URL, cookies, CSRF, error mapping,
   401 handling. The domain clients in `src/app/lib/*.ts` build on it.
+- `src/app/lib/query-cache.ts`, `use-query.ts`, `queries.ts` - in-memory data cache with
+  background refresh and hover prefetch.
 - `src/components/` - feature components (`chat/`, `knowledge/`, `connections/`, `settings/`)
   and UI primitives (`ui/`).
 - `src/tests/` - unit tests run with `node --test` (Node 22+).
@@ -16,6 +18,7 @@ Next.js 16 App Router client for the Kontexa API. All pages are client component
 ## Run locally
 
 ```bash
+cp .env.example .env.local
 npm install
 npm run dev
 ```
@@ -32,5 +35,3 @@ npm run typecheck
 npm test
 npm run build
 ```
-
-UX decisions, checked journeys and known gaps: [docs/FRONTEND_UX_REPORT.md](../docs/FRONTEND_UX_REPORT.md).
