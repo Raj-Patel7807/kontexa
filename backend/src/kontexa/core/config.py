@@ -268,6 +268,33 @@ class Settings(BaseSettings):
                     "CONNECTOR_ENCRYPTION_KEY must be changed from the dev default in production."
                 )
 
+            if self.github_webhook_secret == "dev-github-webhook-secret-kontexa":
+                raise ValueError(
+                    "GITHUB_WEBHOOK_SECRET must be changed from the dev default in production."
+                )
+
+            for name, value in (
+                ("CSRF_SECRET", self.csrf_secret),
+                ("CONNECTOR_ENCRYPTION_KEY", self.connector_encryption_key),
+            ):
+                if len(value) < 32:
+                    raise ValueError(f"{name} must be at least 32 characters in production.")
+
+            # Each configured OAuth provider must redirect to the public HTTPS frontend.
+            redirects = (
+                (self.google_client_id, "GOOGLE_REDIRECT_URI", self.google_redirect_uri),
+                (
+                    self.github_client_id,
+                    "GITHUB_LOGIN_REDIRECT_URI",
+                    self.github_login_redirect_uri,
+                ),
+                (self.github_client_id, "GITHUB_REDIRECT_URI", self.github_redirect_uri),
+                (self.linear_client_id, "LINEAR_REDIRECT_URI", self.linear_redirect_uri),
+            )
+            for client_id, name, uri in redirects:
+                if client_id and (not uri.startswith("https://") or "localhost" in uri):
+                    raise ValueError(f"{name} must be a public https:// URL in production.")
+
             if self.ai_default_provider == "mock":
                 raise ValueError(
                     "AI_DEFAULT_PROVIDER=mock is not allowed in production; use gemini or openai."

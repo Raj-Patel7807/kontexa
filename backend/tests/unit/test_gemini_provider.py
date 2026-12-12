@@ -44,6 +44,7 @@ class TestGeminiProvider:
                 cors_origins=["https://app.kontexa.app"],
                 csrf_secret="prod-secure-csrf-secret-value-123456",
                 connector_encryption_key="prod-secure-encryption-key-32bytes!",
+                github_webhook_secret="prod-webhook-secret-value-1234567890",
                 ai_default_provider="gemini",
                 gemini_api_key=None,
             )

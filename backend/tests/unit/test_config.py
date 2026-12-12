@@ -222,6 +222,7 @@ def test_valid_production_settings_pass() -> None:
         cors_origins=["https://app.kontexa.ai"],
         csrf_secret="prod-secure-csrf-secret-value-123456",
         connector_encryption_key="prod-secure-encryption-key-32bytes!",
+        github_webhook_secret="prod-webhook-secret-value-1234567890",
         ai_default_provider="gemini",
         gemini_api_key="test-gemini-key",
     )
@@ -242,6 +243,7 @@ def test_production_rejects_mock_ai_provider() -> None:
             cors_origins=["https://app.kontexa.ai"],
             csrf_secret="prod-secure-csrf-secret-value-123456",
             connector_encryption_key="prod-secure-encryption-key-32bytes!",
+            github_webhook_secret="prod-webhook-secret-value-1234567890",
             ai_default_provider="mock",
         )
 
@@ -260,6 +262,7 @@ def test_production_rejects_dev_default_secrets() -> None:
             cors_origins=["https://app.kontexa.app"],
             csrf_secret="dev-csrf-secret-change-in-production-kontexa-secure",
             connector_encryption_key="prod-secure-encryption-key-32bytes!",
+            github_webhook_secret="prod-webhook-secret-value-1234567890",
         )
 
     with pytest.raises(ValueError, match="CONNECTOR_ENCRYPTION_KEY"):
@@ -288,3 +291,46 @@ def test_database_async_url_strips_sslmode_query_param() -> None:
         == "postgresql+psycopg2://user:pass@aiven.host:5432/defaultdb?sslmode=require"
     )
     assert s.database_connect_args == {"ssl": True}
+
+
+def _production(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "_env_file": None,
+        "app_env": "production",
+        "database_ssl_mode": "require",
+        "database_url": "postgresql+asyncpg://user:pass@db.example.com:5432/db",
+        "cors_origins": ["https://app.kontexa.ai"],
+        "csrf_secret": "prod-secure-csrf-secret-value-123456",
+        "connector_encryption_key": "prod-secure-encryption-key-32bytes!",
+        "github_webhook_secret": "prod-webhook-secret-value-1234567890",
+        "ai_default_provider": "gemini",
+        "gemini_api_key": "test-gemini-key",
+    }
+    values.update(overrides)
+    return Settings(**values)  # type: ignore[arg-type]
+
+
+def test_production_rejects_the_public_default_webhook_secret() -> None:
+    with pytest.raises(ValueError, match="GITHUB_WEBHOOK_SECRET"):
+        _production(github_webhook_secret="dev-github-webhook-secret-kontexa")
+
+
+def test_production_rejects_short_secrets() -> None:
+    with pytest.raises(ValueError, match="CSRF_SECRET must be at least 32"):
+        _production(csrf_secret="short-secret")
+    with pytest.raises(ValueError, match="CONNECTOR_ENCRYPTION_KEY must be at least 32"):
+        _production(connector_encryption_key="short-key")
+
+
+def test_production_requires_public_https_redirects_for_configured_oauth() -> None:
+    # Unconfigured providers keep their localhost defaults without failing.
+    assert _production().google_client_id is None
+    with pytest.raises(ValueError, match="GOOGLE_REDIRECT_URI"):
+        _production(google_client_id="id", google_client_secret="secret")
+    ok = _production(
+        github_client_id="id",
+        github_client_secret="secret",
+        github_login_redirect_uri="https://app.kontexa.ai/auth/github/callback",
+        github_redirect_uri="https://app.kontexa.ai/connectors/github/callback",
+    )
+    assert ok.github_client_id == "id"
