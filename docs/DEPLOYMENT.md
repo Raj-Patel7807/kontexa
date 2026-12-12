@@ -43,11 +43,16 @@ Both images are built from the repository root (the build context is `.`; the ro
 4. **Secrets**: generate each one separately, for example
    `python -c "import secrets; print(secrets.token_urlsafe(48))"`: `CSRF_SECRET`,
    `CONNECTOR_ENCRYPTION_KEY`, `GITHUB_WEBHOOK_SECRET`.
-5. **OAuth apps** (only for the providers you enable). Register these callbacks on the
+5. **OAuth apps** (only for the providers you enable). All callbacks are pages on the
    **frontend** origin:
-   - Google login: `https://<frontend>/auth/google/callback`
-   - GitHub login: `https://<frontend>/auth/github/callback`
-   - GitHub connector: `https://<frontend>/connectors/github/callback`
+   - Google login: add `https://<frontend>/auth/google/callback` as an authorized redirect URI.
+   - GitHub login and connector: one GitHub OAuth app serves both. It has a single
+     "Authorization callback URL"; set it to `https://<frontend>` with no path. GitHub then accepts
+     `GITHUB_LOGIN_REDIRECT_URI` (`https://<frontend>/auth/github/callback`) and
+     `GITHUB_REDIRECT_URI` (`https://<frontend>/connectors/github/callback`), because both are
+     below it. Registering one of the full paths instead makes the other fail with "The
+     redirect_uri is not associated with this application". The API refuses to start if the two
+     variables use different origins.
    - Linear connector: `https://<frontend>/connectors/linear/callback`
 6. **GitHub webhook** (optional): `https://<api>/api/v1/webhooks/github`, content type JSON,
    secret `GITHUB_WEBHOOK_SECRET`, push events.
@@ -92,7 +97,7 @@ the worker needs the shared secrets too.
 | `GEMINI_API_KEY` | API, Worker | yes for Gemini | Sent in the `x-goog-api-key` header only. |
 | `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL` | API, Worker | no | Defaults `gemini-3.6-flash` and `gemini-embedding-2`. The embedding size must stay 1536 to match the vector column. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | API | for Google login | The redirect must be public `https://`. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_LOGIN_REDIRECT_URI`, `GITHUB_REDIRECT_URI` | API | for GitHub | Both redirects must be public `https://`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_LOGIN_REDIRECT_URI`, `GITHUB_REDIRECT_URI` | API | for GitHub | Both redirects must be public `https://` on the same origin. The GitHub OAuth app's callback URL is that origin with no path. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_REDIRECT_URI` | API | for Linear | As above. `LINEAR_WEBHOOK_SECRET` is reserved; there is no Linear webhook endpoint. |
 | `FORWARDED_ALLOW_IPS` | API | yes | Proxy addresses uvicorn trusts for `X-Forwarded-For`. Without it every user shares one rate-limit bucket. Use the platform's proxy range, never `*` on a publicly reachable port. Not yet verified on Render. |
 | `LOG_LEVEL` | API, Worker | no | Default `INFO`. |
@@ -111,7 +116,8 @@ With `APP_ENV=production` the settings model stops the process before it serves 
 - `DATABASE_URL` points at localhost;
 - `CSRF_SECRET`, `CONNECTOR_ENCRYPTION_KEY` or `GITHUB_WEBHOOK_SECRET` is still the development
   default, or a secret is shorter than 32 characters;
-- a configured OAuth provider has a non-HTTPS or localhost redirect;
+- a configured OAuth provider has a non-HTTPS or localhost redirect, or the two GitHub
+  redirects use different origins;
 - `AI_DEFAULT_PROVIDER` is `mock`, or the chosen provider has no API key;
 - `CORS_ORIGINS` contains localhost or `*`.
 
@@ -278,5 +284,9 @@ Google, GitHub and email sign-in all need the database, so check it first.
      `NEXT_PUBLIC_API_URL=https://<app>`, then redeploy. The browser then talks to one origin.
      Trade-offs: the API sees Vercel's address for rate limiting, and Vercel's proxy limits apply
      to long chat streams. This setup is not yet verified in production.
-4. **CORS errors in the browser console**: `CORS_ORIGINS` must contain the frontend origin
+4. **GitHub says "The redirect_uri is not associated with this application"**: the OAuth app's
+   callback URL is a full path such as `/auth/github/callback`, so the other path is refused.
+   Set the callback URL to the frontend origin only, as in
+   [Before the first deploy](#before-the-first-deploy).
+5. **CORS errors in the browser console**: `CORS_ORIGINS` must contain the frontend origin
    exactly, with `https://` and without a trailing slash.
