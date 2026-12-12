@@ -99,7 +99,7 @@ the worker needs the shared secrets too.
 | `SESSION_MAX_AGE_SECONDS` | API | no | Default 30 days. |
 | `NEXT_PUBLIC_API_URL` | Frontend | yes | API origin. Public; set at build time. |
 | `NEXT_PUBLIC_APP_URL` | Frontend | recommended | The frontend's own public origin, used for absolute URLs in link previews. Defaults to `http://localhost:3000`. |
-| `BACKEND_URL` | Frontend (Docker only) | no | Adds a `/api/*` rewrite for self-hosting. Leave unset on Vercel. |
+| `BACKEND_URL` | Frontend | no | Adds a `/api/*` rewrite to this API address. Used by Docker Compose; on Vercel only for the same-site setup in [Sign-in fails](#sign-in-fails). |
 
 `NEXT_PUBLIC_APP_ENV` appears in `frontend/.env.example`, but the code does not read it.
 
@@ -238,11 +238,45 @@ WHERE id = '<job id>' AND status = 'dead_letter';
 
 1. **Scope**: `curl /ready` and check the Vercel status. Is it the frontend, the API, the worker,
    the database, Redis or the AI provider?
-2. **API 503**: read the `/health` body to see which dependency is down.
+2. **API 503**: read the `/health` body to see which dependency is down. When the database is
+   unreachable, every request that needs it also returns 503 `SERVICE_UNAVAILABLE` with
+   `Retry-After: 30`, and the sign-in pages say Kontexa is temporarily unavailable.
 3. **Chat or answers failing**: look in the API logs for `AIProviderError`, usually an invalid or
    over-quota `GEMINI_API_KEY` or a retired model id.
-4. **Sign-in loops**: check that `CORS_ORIGINS` matches the frontend origin exactly, the API is on
-   HTTPS and the OAuth redirect URIs match the provider console.
+4. **Sign-in fails or loops**: see [Sign-in fails](#sign-in-fails).
 5. **Everyone is rate limited at once**: `FORWARDED_ALLOW_IPS` is missing or wrong.
 6. **Leaked secret**: rotate it at the provider and on Render, then redeploy. Rotating
    `CONNECTOR_ENCRYPTION_KEY` disconnects every integration. Review `audit_logs` for the period.
+
+## Sign-in fails
+
+Google, GitHub and email sign-in all need the database, so check it first.
+
+1. **Is the database reachable?** Open `https://<api>/health`. If `database` is `unavailable`,
+   the API log has a line `Dependency health check failed: database (<ErrorType>)`:
+
+   | Error type | Usual cause | Fix |
+   | :--- | :--- | :--- |
+   | `SSLCertVerificationError` | `DATABASE_CA_CERT` missing, truncated or for another service | Paste the whole Aiven CA certificate, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`, with its line breaks, on the API and the worker. |
+   | `InvalidPasswordError`, `InvalidAuthorizationSpecificationError` | Wrong user, password or database name | Copy the service URI from Aiven again and keep the `postgresql+asyncpg://` scheme. |
+   | `gaierror`, `ConnectionRefusedError`, `TimeoutError` | Wrong host or port, the Aiven service is powered off, or an IP allow-list blocks Render | Check that the service is running in Aiven, the host and port match, and the allow-list permits Render's outbound addresses. |
+
+   A free Aiven service is powered off after a period without use; start it again in the Aiven
+   console. A certificate pasted as one line stops the API at start-up instead.
+2. **"This sign-in link has expired"** (401 from the callback): the browser did not send the
+   short-lived `kontexa_oauth_tx` cookie back to the API. Start again from the sign-in page in
+   the same browser. Check that the provider console's redirect URI is the frontend callback
+   page (`https://<app>/auth/google/callback`, `https://<app>/auth/github/callback`) and matches
+   `GOOGLE_REDIRECT_URI` or `GITHUB_LOGIN_REDIRECT_URI` exactly.
+3. **It fails only in some browsers**: on `*.vercel.app` and `*.onrender.com` the API's cookies
+   are third-party cookies, which Safari, Firefox with strict tracking protection, Brave and
+   private windows block. Fixes, best first:
+   - Serve both from one site with your own domain, for example `app.example.com` and
+     `api.example.com`, and set `CORS_ORIGINS`, `NEXT_PUBLIC_API_URL` and the OAuth redirect
+     URIs to match.
+   - Or proxy the API through the frontend: on Vercel set `BACKEND_URL=https://<api>` and
+     `NEXT_PUBLIC_API_URL=https://<app>`, then redeploy. The browser then talks to one origin.
+     Trade-offs: the API sees Vercel's address for rate limiting, and Vercel's proxy limits apply
+     to long chat streams. This setup is not yet verified in production.
+4. **CORS errors in the browser console**: `CORS_ORIGINS` must contain the frontend origin
+   exactly, with `https://` and without a trailing slash.
