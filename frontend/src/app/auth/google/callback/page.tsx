@@ -37,29 +37,8 @@ function GoogleCallbackContent() {
         return;
       }
 
-      const rawTx = sessionStorage.getItem("kontexa_oauth_google");
-      sessionStorage.removeItem("kontexa_oauth_google");
-      if (!rawTx) {
-        if (active) {
-          setStatus("error");
-          setMessage("Authentication session expired or already used. Please sign in again.");
-        }
-        return;
-      }
-
       try {
-        const tx = JSON.parse(rawTx) as {
-          state: string;
-          nonce: string;
-          code_verifier: string;
-        };
-        await completeGoogleOAuthLoginApi({
-          code,
-          state,
-          expected_state: tx.state,
-          expected_nonce: tx.nonce,
-          code_verifier: tx.code_verifier,
-        });
+        await completeGoogleOAuthLoginApi({ code, state });
         if (active) {
           setStatus("success");
           setMessage("Successfully signed in. Redirecting to dashboard...");

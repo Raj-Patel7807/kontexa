@@ -122,9 +122,6 @@ export async function logoutApi(csrfToken?: string): Promise<void> {
 
 export async function initGoogleOAuthLoginApi(): Promise<{
     authorization_url: string;
-    state: string;
-    nonce: string;
-    code_verifier: string;
 }> {
     const res = await fetch(`${API_BASE}/api/v1/auth/google/init`, {
         method: "GET",
@@ -138,7 +135,6 @@ export async function initGoogleOAuthLoginApi(): Promise<{
 
 export async function initGitHubOAuthLoginApi(): Promise<{
     authorization_url: string;
-    state: string;
 }> {
     const res = await fetch(`${API_BASE}/api/v1/auth/github/init`, {
         method: "GET",
@@ -153,9 +149,6 @@ export async function initGitHubOAuthLoginApi(): Promise<{
 export async function completeGoogleOAuthLoginApi(params: {
     code: string;
     state: string;
-    expected_state: string;
-    expected_nonce: string;
-    code_verifier: string;
 }): Promise<AuthSession> {
     const qs = new URLSearchParams(params);
     const res = await fetch(`${API_BASE}/api/v1/auth/google/callback?${qs.toString()}`, {
@@ -172,7 +165,6 @@ export async function completeGoogleOAuthLoginApi(params: {
 export async function completeGitHubOAuthLoginApi(params: {
     code: string;
     state: string;
-    expected_state: string;
 }): Promise<AuthSession> {
     const qs = new URLSearchParams(params);
     const res = await fetch(`${API_BASE}/api/v1/auth/github/callback?${qs.toString()}`, {

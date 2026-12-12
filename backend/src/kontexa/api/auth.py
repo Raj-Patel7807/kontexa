@@ -1,7 +1,7 @@
 """Authentication and session lifecycle API router."""
 
 import secrets
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
@@ -23,9 +23,50 @@ from kontexa.schemas.auth import (
     UserProfileResponse,
 )
 from kontexa.services.auth import AuthService
-from kontexa.services.oauth_login import OAuthLoginService, generate_pkce_pair
+from kontexa.services.oauth_login import (
+    OAUTH_TX_TTL_SECONDS,
+    OAuthLoginService,
+    generate_pkce_pair,
+    read_oauth_transaction,
+    sign_oauth_transaction,
+)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+OAUTH_TX_COOKIE = "kontexa_oauth_tx"
+
+
+def _oauth_cookie_path(settings: Settings) -> str:
+    return f"{settings.api_v1_prefix}/auth"
+
+
+def _set_oauth_tx_cookie(response: Response, data: dict[str, str], settings: Settings) -> None:
+    """Keep OAuth state, nonce and PKCE verifier server-signed in an HttpOnly cookie."""
+    response.set_cookie(
+        key=OAUTH_TX_COOKIE,
+        value=sign_oauth_transaction(data, settings.csrf_secret),
+        max_age=OAUTH_TX_TTL_SECONDS,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite=settings.session_cookie_samesite,
+        path=_oauth_cookie_path(settings),
+    )
+
+
+def _pop_oauth_tx(
+    request: Request, response: Response, provider: str, settings: Settings
+) -> dict[str, Any]:
+    """Read and clear the OAuth transaction cookie so it can only be used once."""
+    response.delete_cookie(
+        key=OAUTH_TX_COOKIE,
+        path=_oauth_cookie_path(settings),
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite=settings.session_cookie_samesite,
+    )
+    return read_oauth_transaction(
+        request.cookies.get(OAUTH_TX_COOKIE), settings.csrf_secret, provider
+    )
 
 
 def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -180,19 +221,21 @@ async def get_csrf(
     description="Generates state, nonce, PKCE challenge, and Google authorization URL.",
 )
 async def google_oauth_init(
+    response: Response,
     oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
     """Initialize Google OIDC authorization code + PKCE flow."""
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
     verifier, challenge = generate_pkce_pair()
     url = oauth_service.get_google_auth_url(state=state, nonce=nonce, code_challenge=challenge)
-    return {
-        "authorization_url": url,
-        "state": state,
-        "nonce": nonce,
-        "code_verifier": verifier,
-    }
+    _set_oauth_tx_cookie(
+        response,
+        {"provider": "google", "state": state, "nonce": nonce, "code_verifier": verifier},
+        settings,
+    )
+    return {"authorization_url": url}
 
 
 @router.post(
@@ -205,19 +248,15 @@ async def google_oauth_callback(
     response: Response,
     code: Annotated[str, Query()],
     state: Annotated[str, Query()],
-    expected_state: Annotated[str, Query()],
-    expected_nonce: Annotated[str, Query()],
-    code_verifier: Annotated[str, Query()],
     oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthSessionResponse:
     """Validate Google OIDC callback and establish HttpOnly session."""
+    transaction = _pop_oauth_tx(request, response, "google", settings)
     user, session_token, csrf_token = await oauth_service.handle_google_callback(
         code=code,
         state=state,
-        expected_state=expected_state,
-        expected_nonce=expected_nonce,
-        code_verifier=code_verifier,
+        transaction=transaction,
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None,
     )
@@ -241,12 +280,15 @@ async def google_oauth_callback(
     description="Generates state and GitHub authorization URL for user authentication.",
 )
 async def github_oauth_init(
+    response: Response,
     oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
     """Initialize GitHub OAuth App user login flow."""
     state = secrets.token_urlsafe(24)
     url = oauth_service.get_github_auth_url(state=state)
-    return {"authorization_url": url, "state": state}
+    _set_oauth_tx_cookie(response, {"provider": "github", "state": state}, settings)
+    return {"authorization_url": url}
 
 
 @router.post(
@@ -259,15 +301,15 @@ async def github_oauth_callback(
     response: Response,
     code: Annotated[str, Query()],
     state: Annotated[str, Query()],
-    expected_state: Annotated[str, Query()],
     oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthSessionResponse:
     """Validate GitHub OAuth callback and establish HttpOnly session."""
+    transaction = _pop_oauth_tx(request, response, "github", settings)
     user, session_token, csrf_token = await oauth_service.handle_github_callback(
         code=code,
         state=state,
-        expected_state=expected_state,
+        transaction=transaction,
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None,
     )
