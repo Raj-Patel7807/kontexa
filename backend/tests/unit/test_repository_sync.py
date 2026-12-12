@@ -320,3 +320,46 @@ async def test_push_webhook_queues_each_linked_copy_once() -> None:
     # Duplicate delivery reuses the pending jobs instead of adding more.
     await service.enqueue_for_push("kontexa/core", "refs/heads/main")
     assert len(session.sync_jobs) == 2
+
+
+def test_list_project_repositories_route() -> None:
+    """The route requires a session and returns linked repositories with their internal ids."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from kontexa.api.deps import get_current_user, get_repository_sync_service
+    from kontexa.core.config import Settings
+    from kontexa.main import create_app
+
+    ws, prj = uuid.uuid4(), uuid.uuid4()
+    repo = Repository(
+        id=uuid.uuid4(),
+        workspace_id=ws,
+        project_id=prj,
+        remote_id="42",
+        name="core",
+        full_name="o/core",
+        default_branch="main",
+        status="indexed",
+        created_at=datetime.now(UTC),
+    )
+    sync = MagicMock()
+    sync.list_project_repositories = AsyncMock(return_value=[repo])
+    app = create_app(Settings(_env_file=None, app_env="test"))  # type: ignore[call-arg]
+    app.dependency_overrides[get_repository_sync_service] = lambda: sync
+    client = TestClient(app)
+    url = f"/api/v1/workspaces/{ws}/projects/{prj}/repositories"
+
+    assert client.get(url).status_code == 401
+
+    user = MagicMock(id=uuid.uuid4())
+    app.dependency_overrides[get_current_user] = lambda: user
+    res = client.get(url)
+    assert res.status_code == 200
+    body = res.json()
+    got = [(r["id"], r["remote_id"], r["status"]) for r in body]
+    assert got == [(str(repo.id), "42", "indexed")]
+    sync.list_project_repositories.assert_awaited_once_with(
+        workspace_id=ws, project_id=prj, user_id=user.id
+    )

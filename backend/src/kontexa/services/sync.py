@@ -105,6 +105,29 @@ class RepositorySyncService:
             for j in repo_jobs
         ]
 
+    async def list_project_repositories(
+        self,
+        workspace_id: uuid.UUID,
+        project_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> list[Repository]:
+        """List the repositories linked to a project, newest first."""
+        await self.ws_service.require_workspace_access(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            required_role=WorkspaceRole.VIEWER,
+        )
+        query = (
+            select(Repository)
+            .where(
+                Repository.workspace_id == workspace_id,
+                Repository.project_id == project_id,
+                Repository.deleted_at.is_(None),
+            )
+            .order_by(desc(Repository.created_at))
+        )
+        return list((await self.db.execute(query)).scalars().all())
+
     async def sync_repository(
         self,
         workspace_id: uuid.UUID,

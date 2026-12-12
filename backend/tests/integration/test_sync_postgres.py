@@ -6,7 +6,8 @@ Skipped unless KONTEXA_TEST_DATABASE_URL points at a disposable migrated databas
 import os
 import uuid
 from collections.abc import AsyncIterator
-from unittest.mock import MagicMock
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -89,6 +90,46 @@ async def test_resync_prunes_old_chunks_and_deletes_removed_files(db: AsyncSessi
         )
         assert remaining == 0  # versions and chunks cascade with the document
         assert await _chunk_contents(db, other_repo_doc) == ["v0"]
+    finally:
+        await db.rollback()
+        await db.execute(delete(Workspace).where(Workspace.id == ws))
+        await db.commit()
+
+
+async def test_list_project_repositories_is_scoped_and_skips_deleted(db: AsyncSession) -> None:
+    ws, prj, other_prj = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    db.add(Workspace(id=ws, name="List Test", slug=f"list-{ws.hex[:12]}"))
+    await db.flush()
+    db.add_all(
+        [
+            Project(id=prj, workspace_id=ws, name="P", slug="p"),
+            Project(id=other_prj, workspace_id=ws, name="Q", slug="q"),
+        ]
+    )
+    await db.flush()
+
+    def repo(project: uuid.UUID, name: str, deleted: bool = False) -> Repository:
+        return Repository(
+            workspace_id=ws,
+            project_id=project,
+            remote_id=name,
+            name=name,
+            full_name=f"o/{name}",
+            default_branch="main",
+            deleted_at=datetime.now(UTC) if deleted else None,
+        )
+
+    db.add_all([repo(prj, "kept"), repo(prj, "removed", deleted=True), repo(other_prj, "other")])
+    await db.flush()
+
+    try:
+        ws_service = MagicMock()
+        ws_service.require_workspace_access = AsyncMock()
+        service = RepositorySyncService(db=db, ws_service=ws_service)
+        repos = await service.list_project_repositories(ws, prj, uuid.uuid4())
+
+        assert [r.full_name for r in repos] == ["o/kept"]
+        ws_service.require_workspace_access.assert_awaited_once()
     finally:
         await db.rollback()
         await db.execute(delete(Workspace).where(Workspace.id == ws))
