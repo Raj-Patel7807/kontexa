@@ -334,3 +334,16 @@ async def test_knowledge_service_tenancy_isolation() -> None:
                 document_id=uuid.uuid4(),
                 user_id=user_id,
             )
+
+
+def test_knowledge_errors_are_client_errors() -> None:
+    """Rejected uploads must map to 422, not to an internal server error."""
+    from kontexa.knowledge.exceptions import (
+        ExtractionError,
+        FileValidationError,
+        MalwareScanRejectedError,
+    )
+
+    for exc in (FileValidationError("x"), MalwareScanRejectedError("x"), ExtractionError("x")):
+        assert exc.status_code == 422
+    assert FileValidationError("x").code == "FILE_VALIDATION_ERROR"

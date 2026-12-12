@@ -1,15 +1,15 @@
 """Knowledge domain exceptions for validation, extraction, and ingestion failures."""
 
+from fastapi import status
+
 from kontexa.core.exceptions import KontexaError
 
 
 class KnowledgeError(KontexaError):
-    """Base exception for all knowledge domain errors."""
+    """Base exception for knowledge errors. All of them are caused by the uploaded content."""
 
     def __init__(self, message: str, code: str = "KNOWLEDGE_ERROR") -> None:
-        super().__init__(message)
-        self.message = message
-        self.code = code
+        super().__init__(message, code=code, status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 class FileValidationError(KnowledgeError):
