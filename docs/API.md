@@ -447,6 +447,9 @@ Post a user message, perform title derivation, and receive assistant response. S
 
 ### Repository sync
 
+- `GET /api/v1/workspaces/{ws}/projects/{p}/repositories` (viewer) lists the project's linked
+  repositories, newest first, with `status` and `last_synced_at`. Deleted repositories are
+  excluded.
 - `POST /api/v1/workspaces/{ws}/projects/{p}/repositories/{repo}/sync` now returns `202` with a
   `pending` job (or the already pending/running job for that repository). The worker processes
   it; poll `GET .../repositories/{repo}/jobs` for `running`, `completed`, `pending` (retry

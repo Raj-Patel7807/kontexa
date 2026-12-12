@@ -497,7 +497,8 @@ Kontexa is optimized for straightforward, cost-effective hosting across standard
 
 1. **Frontend Hosting (Vercel)**:
     - Next.js 16 App Router deployed on Vercel's global edge network.
-    - Zero local backend code bundled; proxies API requests via `next.config.ts` rewrite to the backend origin.
+    - Zero local backend code bundled. The browser calls the API at `NEXT_PUBLIC_API_URL` (set at build time) with credentials, through the single client in `src/app/lib/api.ts`. The `/api/:path*` rewrite in `next.config.ts` is only active when `BACKEND_URL` is set and is not used by the app's own requests.
+    - Signed-in pages live in the `src/app/(app)/` route group. Its client layout (`WorkspaceProvider` + `AppShell`) loads the session, workspaces and projects once. Primary navigation: Chat, Knowledge, Connections, Settings; developer tools are grouped separately. See ADR-023 to ADR-026 and `docs/FRONTEND_UX_REPORT.md`.
 2. **Backend Web API (Render / Railway)**:
     - Containerized FastAPI application running `uvicorn kontexa.main:app`.
     - Health probes (`/health`) wired to the cloud platform's zero-downtime health checker.

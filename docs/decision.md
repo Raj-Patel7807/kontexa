@@ -244,3 +244,47 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: Nothing untrusted executes on the server; every reported result is real.
     - _Negative_: No pre-PR test signal. Running tests would need an isolated runner (for example a separate container service), which is out of scope for this project.
+
+---
+
+## ADR-023: Keep Next.js; Signed-in Pages Share One Client Layout
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: The frontend phase asked whether to move from Next.js to Vite. Every page is a client component that talks to the FastAPI backend, and each one fetched the session, workspaces and projects separately.
+- **Decision**: Stay on Next.js 16. A Vite migration would change routing, the build and the Vercel setup with no user-facing gain. Signed-in pages move into an `(app)` route group. Its client layout provides the session, workspace and project once through `WorkspaceProvider`, and the shell keys pages by workspace and project. Dashboard, RAG and Repositories redirect to Chat, Knowledge and Connections.
+- **Consequences**:
+    - _Positive_: One loading and error path. Switching workspace or project resets page state. Old links keep working.
+    - _Negative_: Rendering is client-side only; no server components are used for data.
+
+---
+
+## ADR-024: One Typed API Client with Automatic CSRF
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: The 13 domain clients each built URLs and headers. Nine of them used a relative `/api/v1` that the rewrite mangled, so they got 404s. Error handling differed from page to page.
+- **Decision**: `src/app/lib/api.ts` is the only place that calls `fetch`. It builds `${NEXT_PUBLIC_API_URL}/api/v1…` and sends cookies. It caches the CSRF token and attaches it to mutating requests, refreshing once on a CSRF 403. It turns error bodies into `ApiError(message, status, code, requestId)`. On a 401 it dispatches `kontexa:unauthorized`, and the session provider redirects to login. SSE uses the same client and a small incremental parser.
+- **Consequences**:
+    - _Positive_: Consistent, readable errors; no page handles CSRF itself.
+    - _Negative_: The API URL is a build-time variable.
+
+---
+
+## ADR-025: Markdown Rendered Without HTML
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Model output and retrieved documents are untrusted, and replies need tables and code blocks. A Markdown library plus a sanitizer adds dependencies, and any slip in the sanitizer becomes an XSS hole.
+- **Decision**: A small parser (`lib/markdown.ts`) produces an AST covering headings, lists, quotes, tables, code fences, inline code, emphasis and links. `components/markdown.tsx` renders it as React elements, so raw HTML is shown as text. Links are limited to http(s) and mailto.
+- **Consequences**:
+    - _Positive_: No HTML injection path and no new dependency; unit tested.
+    - _Negative_: Only a common subset of Markdown is supported (no nested lists or footnotes).
+
+---
+
+## ADR-026: Frontend Unit Tests on the Node Test Runner
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: `npm test` only ran `tsc`. Adding Vitest or Jest would bring new dependencies and configuration for a handful of pure modules.
+- **Decision**: Tests in `src/tests/*.test.ts` run with `node --test`, using Node 22 type stripping. They cover the API client, the SSE parser, Markdown and the post-login redirect check. CI uses Node 22.
+- **Consequences**:
+    - _Positive_: No dependency, fast, runs in CI.
+    - _Negative_: There are no component or browser tests; journeys are checked by hand (`docs/FRONTEND_UX_REPORT.md`).

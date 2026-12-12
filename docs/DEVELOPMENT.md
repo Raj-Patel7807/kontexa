@@ -5,7 +5,7 @@ How to set up, run and verify Kontexa locally.
 ## 1. Prerequisites
 
 - Python 3.12+ and [`uv`](https://docs.astral.sh/uv/)
-- Node.js 20+ and npm
+- Node.js 22+ and npm (frontend tests use Node's built-in TypeScript type stripping)
 - Docker with Docker Compose
 - GNU Make (optional; every target has a direct command below)
 
@@ -65,13 +65,18 @@ cd frontend && npm run dev                          # separate terminal
 | Migration heads | `make db-check` | `cd backend && uv run alembic heads` |
 | Frontend lint | `make lint` | `cd frontend && npm run lint` |
 | Frontend types | `make typecheck` | `cd frontend && npm run typecheck` |
+| Frontend tests | - | `cd frontend && npm test` |
 | Frontend build | `make build` | `cd frontend && npm run build` |
 
 Notes:
 
 - Backend tests do not need a running PostgreSQL or Redis; connections are mocked and
   migrations are checked offline. They never read `backend/.env`.
-- `npm test` currently only runs `tsc --noEmit`; there are no frontend unit tests yet.
+- `npm test` runs the unit tests in `frontend/src/tests/` with `node --test` (no extra
+  dependencies).
+- `NEXT_PUBLIC_API_URL` is read at build time. `next build` loads `frontend/.env.production`, so
+  for a local production build set it explicitly, e.g.
+  `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run build`.
 - Database commands: `make db-upgrade`, `db-downgrade`, `db-revision MSG="..."`, `db-current`,
   `db-history`, `db-stamp`. Never point these at a production database from a laptop.
 
