@@ -307,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {sidebar}
             </aside>
 
-            <main id="main-content" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+            <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto focus:outline-none">
                 {!online && (
                     <div role="status" className="border-b border-amber-900/60 bg-amber-950/40 px-4 py-1.5 text-center text-xs text-amber-200">
                         You are offline. Changes will fail until the connection returns.
