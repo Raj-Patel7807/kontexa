@@ -288,3 +288,36 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: No dependency, fast, runs in CI.
     - _Negative_: There are no component or browser tests; journeys are checked by hand (`docs/FRONTEND_UX_REPORT.md`).
+
+---
+
+## ADR-027: CSRF Coverage Is Enforced by a Route-Walking Test
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: CSRF was added route by route, and 15 state-changing routes were missed. Production uses `SameSite=None`, so the token is the only CSRF defence.
+- **Decision**: Every session-authenticated POST/PUT/PATCH/DELETE route depends on `require_csrf`. `test_csrf_coverage.py` walks the application's routes and fails if one does not. Routes that run before a session exists (register, login, OAuth callbacks), the signed GitHub webhook and pure template rendering are listed as explicit exceptions. A bearer token skips CSRF only when no session cookie is present.
+- **Consequences**:
+    - _Positive_: A new route cannot silently ship without CSRF.
+    - _Negative_: Route tests that fake the user must also override `require_csrf`.
+
+---
+
+## ADR-028: Rate-Limit Buckets Follow Credential Use
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Every `/auth/*` path shared a 20-per-minute bucket, so session reads made on each page load locked users out.
+- **Decision**: The strict bucket covers only login, register and OAuth init/callback, the routes where guessing or abuse happens. Everything else, including `/auth/me` and `/auth/csrf`, uses the general per-IP limit. Counters live in Redis, with a per-process memory fallback; Redis calls have 2 s timeouts.
+- **Consequences**:
+    - _Positive_: Brute-force protection stays in place without affecting normal use.
+    - _Negative_: Limits are per client IP, which is only correct once the platform's proxy addresses are trusted (see SECURITY_REVIEW O1).
+
+---
+
+## ADR-029: CI Runs the PostgreSQL Integration Tests
+
+- **Status**: Accepted (2026-12-12)
+- **Context**: Tests that need PostgreSQL + pgvector were always skipped in CI, so tenant isolation, worker claiming and retrieval were only checked on developer machines.
+- **Decision**: The backend job starts a `pgvector/pgvector:pg16` service, applies, rolls back and re-applies the migrations, and runs the full pytest suite with `KONTEXA_TEST_DATABASE_URL`. Redis is not provided, so the no-Redis fallbacks are what CI exercises. Both jobs also audit dependencies (pip-audit; `npm audit --omit=dev --audit-level=high`).
+- **Consequences**:
+    - _Positive_: Integration tests and migration reversibility are checked on every change.
+    - _Negative_: A slower backend job; audits need network access and may fail on newly published advisories, which is intended.

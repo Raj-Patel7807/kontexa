@@ -1,18 +1,20 @@
 # Feature Status
 
 Status of each major feature, checked against the code and the test suite (last updated
-2026-12-12 after the frontend phase; baseline in `docs/ENDGAME_AUDIT.md`, evidence in
-`docs/BACKEND_VERIFICATION.md` and `docs/FRONTEND_UX_REPORT.md`). Update this file whenever behavior changes.
+2026-12-12 after the integration and security phase; baseline in `docs/ENDGAME_AUDIT.md`,
+evidence in `docs/BACKEND_VERIFICATION.md`, `docs/FRONTEND_UX_REPORT.md`, `docs/E2E_TEST_MATRIX.md`
+and `docs/SECURITY_REVIEW.md`). Update this file whenever behavior changes.
 
 - **Implemented** - reachable through the API or UI and covered by passing tests.
 - **Partial** - real code exists, but part of the workflow is missing, simulated or not wired.
 - **Missing** - not built.
 - **Blocked** - cannot be completed or verified without an external dependency or decision.
 
-"Tests" means the backend pytest suite (321 passing; 4 PostgreSQL tests run when
-`KONTEXA_TEST_DATABASE_URL` is set and passed against PostgreSQL 16 + pgvector) and the
-frontend unit tests (18 passing; pure modules only). The UI journeys were also exercised by
-hand in a browser against a local backend with the mock AI provider. No live external provider
+"Tests" means the backend pytest suite (335 passing without services; 344 with
+`KONTEXA_TEST_DATABASE_URL` against PostgreSQL 16 + pgvector and Redis, including the HTTP journey
+tests in `tests/integration/test_e2e_journeys_postgres.py`) and the frontend unit tests (18
+passing; pure modules only). UI journeys were also exercised in a browser against a local
+backend with the mock AI provider. No live external provider
 (Google, GitHub, Linear, Gemini) was called.
 
 | Area | Feature | Status | Evidence / gap |
@@ -43,7 +45,9 @@ hand in a browser against a local backend with the mock AI provider. No live ext
 | Agent | Patch generation and verification | Partial | Real LLM patches with unified diffs and Python/JSON syntax checks (`test_agent_tasks.py`). Test commands are intentionally not executed (ADR-022). |
 | Agent | Draft PR creation with approval | Implemented | Commits patch to a new branch via the Git data API, then opens a draft PR (`test_github_pull_requests.py` with a mocked transport). Not verified against live GitHub. |
 | Worker | Background job processing | Implemented | `worker/jobs.py`: SKIP LOCKED claims, backoff via `run_after`, dead letter, lease recovery, survives DB errors. `test_worker.py`, `test_worker_postgres.py` |
-| Security | Headers, rate limiting, SSRF guard, log redaction | Implemented | `core/security_middleware.py`, `core/security.py`, `core/logging.py`; `test_security_hardening.py` |
+| Security | Headers, rate limiting, CSRF on all session mutations, log redaction | Implemented | `core/security_middleware.py`, `api/deps.py`, `core/logging.py`; `test_security_hardening.py`, `test_csrf_coverage.py`. Rate limiting needs a trusted proxy setting in production (SECURITY_REVIEW O1). SSRF guard exists but no user-supplied URL is fetched. |
+| Connectors | Linear team selection and sync | Missing | Linear issues are fetched only for the context graph; no team selection, stored sync or Linear webhook route. |
+| Quality | End-to-end journeys and cross-tenant denial | Implemented | `test_e2e_journeys_postgres.py` (runs in CI with a PostgreSQL service); `docs/E2E_TEST_MATRIX.md` |
 | Privacy | Workspace export and purge | Implemented | `services/privacy.py`; `test_security_hardening.py`. Settings → Data (admin export, owner delete). |
 | Settings | Workspace, projects, members and roles (UI) | Implemented | `(app)/settings/page.tsx`, `components/settings/`; backend `test_workspaces.py`; checked in a browser |
 | Frontend | App shell, auth pages, navigation | Implemented | `(app)/layout.tsx`, `app-shell.tsx`: Chat, Knowledge, Connections, Settings plus a Developer tools group; 23 routes build. Developer tool pages only checked by lint/typecheck/build. |

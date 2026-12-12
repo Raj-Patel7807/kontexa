@@ -72,6 +72,19 @@ Notes:
 
 - Backend tests do not need a running PostgreSQL or Redis; connections are mocked and
   migrations are checked offline. They never read `backend/.env`.
+- Integration tests against a real database run when `KONTEXA_TEST_DATABASE_URL` points at a
+  disposable, migrated PostgreSQL + pgvector database (CI does this with a service container):
+
+  ```bash
+  docker run -d --name kontexa-test-pg -e POSTGRES_USER=kontexa -e POSTGRES_PASSWORD=kontexa \
+    -e POSTGRES_DB=kontexa_test -p 55432:5432 pgvector/pgvector:pg16
+  export DATABASE_URL=postgresql+asyncpg://kontexa:kontexa@127.0.0.1:55432/kontexa_test
+  export KONTEXA_TEST_DATABASE_URL=$DATABASE_URL
+  cd backend && uv run alembic upgrade head && uv run pytest
+  ```
+
+- Dependency audits: `npm audit --omit=dev` in `frontend/`, and in `backend/`
+  `uv export --frozen --no-hashes --no-emit-project > req.txt && uvx pip-audit -r req.txt`.
 - `npm test` runs the unit tests in `frontend/src/tests/` with `node --test` (no extra
   dependencies).
 - `NEXT_PUBLIC_API_URL` is read at build time. `next build` loads `frontend/.env.production`, so
