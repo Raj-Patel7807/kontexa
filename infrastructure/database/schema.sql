@@ -154,7 +154,7 @@ CREATE TABLE document_chunks (
     CONSTRAINT uq_document_chunks_document_version_id_chunk_index
         UNIQUE (document_version_id, chunk_index)
 );
--- No vector index: retrieval is an exact cosine scan scoped to one project (ADR-031).
+-- No vector index: retrieval is an exact cosine scan scoped to one project (docs/DECISIONS.md, decision 14).
 
 CREATE TABLE integrations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
