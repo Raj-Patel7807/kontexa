@@ -35,6 +35,19 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+_CREDENTIAL_ROUTES = ("/auth/login", "/auth/register")
+_OAUTH_PREFIXES = ("/auth/google/", "/auth/github/")
+
+
+def _is_credential_route(path: str) -> bool:
+    """Routes that accept credentials or start sign-in get the strict limit.
+
+    Session reads such as /auth/me and /auth/csrf run on every page load, so they use the
+    general API limit; otherwise ordinary browsing would lock a signed-in user out.
+    """
+    return path.endswith(_CREDENTIAL_ROUTES) or any(p in path for p in _OAUTH_PREFIXES)
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """In-memory sliding-window rate limiter keyed by client IP and route bucket."""
 
@@ -60,7 +73,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
-        is_auth_route = "/auth/" in request.url.path or request.url.path.startswith("/auth")
+        is_auth_route = _is_credential_route(request.url.path)
         bucket = "auth" if is_auth_route else "api"
         limit = self.auth_limit if is_auth_route else self.default_limit
 

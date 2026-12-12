@@ -130,6 +130,23 @@ class TestSecurityMiddleware:
         assert blocked.status_code == 429
         assert "Retry-After" in blocked.headers
 
+    def test_session_reads_use_the_general_limit(self, redis_unavailable: None) -> None:
+        app = FastAPI()
+        app.add_middleware(RateLimitMiddleware, default_limit=5, auth_limit=1, window_seconds=60)
+
+        @app.get("/api/v1/auth/me")
+        def me() -> dict[str, str]:
+            return {"status": "ok"}
+
+        @app.post("/api/v1/auth/login")
+        def login() -> dict[str, str]:
+            return {"status": "ok"}
+
+        client = TestClient(app)
+        assert [client.get("/api/v1/auth/me").status_code for _ in range(3)] == [200, 200, 200]
+        assert client.post("/api/v1/auth/login").status_code == 200
+        assert client.post("/api/v1/auth/login").status_code == 429
+
     def test_rate_limit_uses_redis_counter(self, monkeypatch: pytest.MonkeyPatch) -> None:
         redis = MagicMock()
         redis.incr = AsyncMock(side_effect=[1, 2])
