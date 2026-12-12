@@ -1,6 +1,8 @@
 """Authentication and account lifecycle service logic."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 from sqlalchemy import select
@@ -26,6 +28,12 @@ from kontexa.schemas.auth import (
 )
 
 
+@cache
+def _timing_dummy_hash() -> str:
+    """Hash checked for unknown emails, so their logins cost the same as real ones."""
+    return hash_password("kontexa-unknown-account")
+
+
 class AuthService:
     """Handles user registration, authentication verification, session rotation, and logout."""
 
@@ -42,8 +50,8 @@ class AuthService:
         if existing_user is not None:
             raise ConflictError("An account with this email address already exists.")
 
-        # 2. Hash password and persist user
-        hashed = hash_password(payload.password)
+        # 2. Hash password (CPU-bound, so off the event loop) and persist user
+        hashed = await asyncio.to_thread(hash_password, payload.password)
         new_user = User(
             email=payload.email,
             name=payload.name,
@@ -61,14 +69,14 @@ class AuthService:
         res = await self.db.execute(stmt)
         user = res.scalar_one_or_none()
 
-        if user is None or user.password_hash is None:
+        # Always run one hash so response time does not reveal whether the email exists.
+        stored = user.password_hash if user and user.password_hash else _timing_dummy_hash()
+        valid = await asyncio.to_thread(verify_password, payload.password, stored)
+        if user is None or user.password_hash is None or not valid:
             raise AuthenticationError("Invalid email or password.")
 
         if not user.is_active:
             raise AuthenticationError("User account has been deactivated.")
-
-        if not verify_password(payload.password, user.password_hash):
-            raise AuthenticationError("Invalid email or password.")
 
         return user
 

@@ -1,6 +1,8 @@
 /**
- * Client API utilities for Code Intelligence, symbol search, and repository Q&A.
+ * Code search and code question answering API client.
  */
+
+import { api, seg } from "./api";
 
 export interface CodeCitation {
     file_path: string;
@@ -41,76 +43,34 @@ export interface CodeAnswerResponse {
     grounded: boolean;
 }
 
-const API_PREFIX = "/api/v1";
+function projPath(workspaceId: string, projectId: string, suffix: string): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}${suffix}`;
+}
 
-/**
- * Perform semantic and symbol-filtered code search.
- */
-export async function searchCodebaseApi(
+export function searchCodebaseApi(
     workspaceId: string,
     projectId: string,
     payload: CodeSearchRequest,
     csrfToken?: string,
 ): Promise<CodeSearchResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/code/search`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Code search failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, "/code/search"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Code search failed.",
+    });
 }
 
-/**
- * Ask a commit-grounded codebase question with exact line citations.
- */
-export async function askCodebaseQuestionApi(
+export function askCodebaseQuestionApi(
     workspaceId: string,
     projectId: string,
     payload: CodeQuestionRequest,
     csrfToken?: string,
 ): Promise<CodeAnswerResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/code/query`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Codebase query failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, "/code/query"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Code question failed.",
+    });
 }

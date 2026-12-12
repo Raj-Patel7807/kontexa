@@ -46,7 +46,7 @@ Never conceal a discrepancy between documentation and code. Acknowledge and reco
 2. **Implement**: Build the smallest complete vertical slice. Keep interfaces typed and explicit.
 3. **Test**: Write or update tests covering success, failure, validation, and boundary conditions.
 4. **Verify**: Run the full verification suite before declaring complete.
-5. **Synchronize Docs**: Update `docs/FEATURE_STATUS.md` and relevant design documents whenever behavior or contracts change.
+5. **Synchronize Docs**: Update the feature status in `docs/PRD.md` and the relevant design documents whenever behavior or contracts change.
 
 ---
 
@@ -81,6 +81,6 @@ npm run build
 
 ## 5. Required Reading Before Modifying Code
 
-- Read [docs/CODE_RULES.md](docs/CODE_RULES.md) before writing or refactoring code.
-- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md), and [docs/ROADMAP.md](docs/ROADMAP.md) before making architectural changes.
-- Read [docs/SECURITY.md](docs/SECURITY.md) before modifying authentication, permissions, or external integrations.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing or refactoring code.
+- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), and [docs/PRD.md](docs/PRD.md) before making architectural changes.
+- Read [SECURITY.md](SECURITY.md) before modifying authentication, permissions, or external integrations.

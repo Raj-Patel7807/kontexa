@@ -229,15 +229,23 @@ async def test_repository_indexing_lifecycle_and_provenance() -> None:
         ai_gateway=ai_gateway,
     )
 
-    # 1. Initial Sync
-    job_res = await sync_service.sync_repository(
+    # 1. Initial Sync: the API only queues the job; a duplicate request reuses it
+    queued = await sync_service.sync_repository(
         workspace_id=ws_id,
         project_id=project_id,
         repository_id=repo_id,
         user_id=user_id,
         force_reindex=False,
     )
+    assert queued.status == "pending"
+    assert repo.status == "queued"
+    duplicate = await sync_service.sync_repository(
+        workspace_id=ws_id, project_id=project_id, repository_id=repo_id, user_id=user_id
+    )
+    assert duplicate.id == queued.id
+    assert len(session.sync_jobs) == 1
 
+    job_res = await sync_service.run_sync_job(session.sync_jobs[queued.id])
     assert job_res.status == "completed"
     # Mock tree has README.md and src/main.py (package-lock.json is filtered out)
     assert job_res.records_processed == 2
@@ -257,14 +265,101 @@ async def test_repository_indexing_lifecycle_and_provenance() -> None:
     assert "blob_sha" in sample_doc.metadata_
 
     # 2. Incremental Sync (No-op when commit has not changed)
-    job_res_2 = await sync_service.sync_repository(
+    queued_2 = await sync_service.sync_repository(
         workspace_id=ws_id,
         project_id=project_id,
         repository_id=repo_id,
         user_id=user_id,
         force_reindex=False,
     )
+    assert queued_2.id != queued.id
+    job_res_2 = await sync_service.run_sync_job(session.sync_jobs[queued_2.id])
     assert job_res_2.status == "completed"
     assert job_res_2.records_processed == 0  # Zero re-indexed records
     # Database document count should not duplicate
     assert len(session.documents) == 2
+
+
+async def test_push_webhook_queues_each_linked_copy_once() -> None:
+    """Push to the default branch queues one job per linked repository; repeats are reused."""
+    session = MockSyncSession()
+    copies = []
+    for _ in range(2):
+        ws_id, project_id = uuid.uuid4(), uuid.uuid4()
+        session.add(Workspace(id=ws_id, name="WS"))
+        integration = Integration(
+            workspace_id=ws_id,
+            type="github",
+            config={"encrypted_token": encrypt_token("t")},
+            enabled=True,
+        )
+        session.add(integration)
+        repo = Repository(
+            workspace_id=ws_id,
+            project_id=project_id,
+            integration_id=integration.id,
+            remote_id="1",
+            name="core",
+            full_name="kontexa/core",
+            default_branch="main",
+            status="indexed",
+        )
+        session.add(repo)
+        copies.append(repo)
+
+    service = RepositorySyncService(
+        db=session,  # type: ignore[arg-type]
+        ws_service=WorkspaceService(db=session),  # type: ignore[arg-type]
+    )
+    assert await service.enqueue_for_push("kontexa/core", "refs/heads/feature") == 0
+    assert await service.enqueue_for_push("kontexa/core", "refs/heads/main") == 2
+    assert len(session.sync_jobs) == 2
+    assert {j.trigger for j in session.sync_jobs.values()} == {"webhook"}
+    assert all(r.status == "queued" for r in copies)
+
+    # Duplicate delivery reuses the pending jobs instead of adding more.
+    await service.enqueue_for_push("kontexa/core", "refs/heads/main")
+    assert len(session.sync_jobs) == 2
+
+
+def test_list_project_repositories_route() -> None:
+    """The route requires a session and returns linked repositories with their internal ids."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from kontexa.api.deps import get_current_user, get_repository_sync_service
+    from kontexa.core.config import Settings
+    from kontexa.main import create_app
+
+    ws, prj = uuid.uuid4(), uuid.uuid4()
+    repo = Repository(
+        id=uuid.uuid4(),
+        workspace_id=ws,
+        project_id=prj,
+        remote_id="42",
+        name="core",
+        full_name="o/core",
+        default_branch="main",
+        status="indexed",
+        created_at=datetime.now(UTC),
+    )
+    sync = MagicMock()
+    sync.list_project_repositories = AsyncMock(return_value=[repo])
+    app = create_app(Settings(_env_file=None, app_env="test"))  # type: ignore[call-arg]
+    app.dependency_overrides[get_repository_sync_service] = lambda: sync
+    client = TestClient(app)
+    url = f"/api/v1/workspaces/{ws}/projects/{prj}/repositories"
+
+    assert client.get(url).status_code == 401
+
+    user = MagicMock(id=uuid.uuid4())
+    app.dependency_overrides[get_current_user] = lambda: user
+    res = client.get(url)
+    assert res.status_code == 200
+    body = res.json()
+    got = [(r["id"], r["remote_id"], r["status"]) for r in body]
+    assert got == [(str(repo.id), "42", "indexed")]
+    sync.list_project_repositories.assert_awaited_once_with(
+        workspace_id=ws, project_id=prj, user_id=user.id
+    )

@@ -86,37 +86,28 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         embedding_dimensions=3072,
         description="High-precision 3072-dimensional semantic dense embedding model.",
     ),
-    # Google Gemini Chat & Embedding Models
-    "gemini-2.0-flash": ModelSpec(
-        model_name="gemini-2.0-flash",
+    # Google Gemini models (current stable ids as of 2026-12-12). Pricing is not recorded here:
+    # costs show as 0 until the operator adds figures from Google's price list.
+    "gemini-3.6-flash": ModelSpec(
+        model_name="gemini-3.6-flash",
         provider="gemini",
         capability=ModelCapability.CHAT,
         context_window=1048576,
         max_output_tokens=8192,
-        input_cost_per_million=0.10,
-        output_cost_per_million=0.40,
-        description="Fast, high-throughput Google Gemini 2.0 Flash model.",
+        input_cost_per_million=0.0,
+        output_cost_per_million=0.0,
+        description="Google Gemini Flash chat model (replacement for gemini-2.0-flash).",
     ),
-    "gemini-1.5-pro": ModelSpec(
-        model_name="gemini-1.5-pro",
-        provider="gemini",
-        capability=ModelCapability.CHAT,
-        context_window=2097152,
-        max_output_tokens=8192,
-        input_cost_per_million=1.25,
-        output_cost_per_million=5.00,
-        description="High-reasoning Google Gemini 1.5 Pro model with 2M context.",
-    ),
-    "text-embedding-004": ModelSpec(
-        model_name="text-embedding-004",
+    "gemini-embedding-2": ModelSpec(
+        model_name="gemini-embedding-2",
         provider="gemini",
         capability=ModelCapability.EMBEDDING,
         context_window=2048,
         max_output_tokens=1,
         input_cost_per_million=0.0,
         output_cost_per_million=0.0,
-        embedding_dimensions=768,
-        description="Google Gemini 768-dimensional semantic embedding model.",
+        embedding_dimensions=1536,
+        description="Google Gemini embedding model, requested at 1536 dimensions.",
     ),
     # Deterministic Mock Models for Offline CI and Development
     "mock-chat": ModelSpec(

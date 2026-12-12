@@ -10,7 +10,28 @@ jobs:
     backend-checks:
         name: Backend Checks
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        timeout-minutes: 15
+
+        # Disposable PostgreSQL + pgvector so migrations and the integration tests really run.
+        services:
+            postgres:
+                image: pgvector/pgvector:pg16
+                env:
+                    POSTGRES_USER: kontexa
+                    POSTGRES_PASSWORD: kontexa_ci
+                    POSTGRES_DB: kontexa_ci
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U kontexa -d kontexa_ci"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+
+        env:
+            DATABASE_URL: postgresql+asyncpg://kontexa:kontexa_ci@localhost:5432/kontexa_ci
+            KONTEXA_TEST_DATABASE_URL: postgresql+asyncpg://kontexa:kontexa_ci@localhost:5432/kontexa_ci
+            KONTEXA_ENV_FILE: ""
 
         steps:
             - name: Checkout code
@@ -46,6 +67,19 @@ jobs:
               working-directory: backend
               run: uv run alembic heads
 
-            - name: Run Pytest
+            - name: Apply, roll back and re-apply migrations on clean PostgreSQL
+              working-directory: backend
+              run: |
+                  uv run alembic upgrade head
+                  uv run alembic downgrade base
+                  uv run alembic upgrade head
+
+            - name: Run Pytest (unit and PostgreSQL integration tests)
               working-directory: backend
               run: uv run pytest
+
+            - name: Audit locked dependencies for known vulnerabilities
+              working-directory: backend
+              run: |
+                  uv export --frozen --no-hashes --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+                  uvx pip-audit --requirement "$RUNNER_TEMP/requirements.txt" --progress-spinner off

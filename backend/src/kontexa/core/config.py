@@ -4,6 +4,7 @@ Enforces typed configuration loading from environment variables,
 with strict fail-fast validation for production environments.
 """
 
+import os
 import ssl
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,8 @@ class Settings(BaseSettings):
     """Application settings class loaded from environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # KONTEXA_ENV_FILE overrides the dotenv path; an empty value disables it (tests).
+        env_file=os.environ.get("KONTEXA_ENV_FILE", ".env") or None,
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -83,8 +85,12 @@ class Settings(BaseSettings):
         description="Google Gemini API key (server-side only)",
     )
     gemini_model: str = Field(
-        default="gemini-2.0-flash",
-        description="Default Google Gemini chat model identifier",
+        default="gemini-3.6-flash",
+        description="Gemini chat model used when AI_DEFAULT_PROVIDER=gemini",
+    )
+    gemini_embedding_model: str = Field(
+        default="gemini-embedding-2",
+        description="Gemini embedding model used when AI_DEFAULT_PROVIDER=gemini (1536-d)",
     )
     gemini_api_base: str = Field(
         default="https://generativelanguage.googleapis.com/v1beta",
@@ -213,6 +219,16 @@ class Settings(BaseSettings):
     )
 
     @model_validator(mode="after")
+    def use_provider_model_defaults(self) -> "Settings":
+        """With Gemini selected, default to Gemini models instead of the OpenAI model ids."""
+        if self.ai_default_provider == "gemini":
+            if "ai_default_chat_model" not in self.model_fields_set:
+                self.ai_default_chat_model = self.gemini_model
+            if "ai_default_embedding_model" not in self.model_fields_set:
+                self.ai_default_embedding_model = self.gemini_embedding_model
+        return self
+
+    @model_validator(mode="after")
     def validate_production_invariants(self) -> "Settings":
         """Fail fast if insecure settings are configured in production environment."""
         if self.app_env == "production":
@@ -252,6 +268,37 @@ class Settings(BaseSettings):
                     "CONNECTOR_ENCRYPTION_KEY must be changed from the dev default in production."
                 )
 
+            if self.github_webhook_secret == "dev-github-webhook-secret-kontexa":
+                raise ValueError(
+                    "GITHUB_WEBHOOK_SECRET must be changed from the dev default in production."
+                )
+
+            for name, value in (
+                ("CSRF_SECRET", self.csrf_secret),
+                ("CONNECTOR_ENCRYPTION_KEY", self.connector_encryption_key),
+            ):
+                if len(value) < 32:
+                    raise ValueError(f"{name} must be at least 32 characters in production.")
+
+            # Each configured OAuth provider must redirect to the public HTTPS frontend.
+            redirects = (
+                (self.google_client_id, "GOOGLE_REDIRECT_URI", self.google_redirect_uri),
+                (
+                    self.github_client_id,
+                    "GITHUB_LOGIN_REDIRECT_URI",
+                    self.github_login_redirect_uri,
+                ),
+                (self.github_client_id, "GITHUB_REDIRECT_URI", self.github_redirect_uri),
+                (self.linear_client_id, "LINEAR_REDIRECT_URI", self.linear_redirect_uri),
+            )
+            for client_id, name, uri in redirects:
+                if client_id and (not uri.startswith("https://") or "localhost" in uri):
+                    raise ValueError(f"{name} must be a public https:// URL in production.")
+
+            if self.ai_default_provider == "mock":
+                raise ValueError(
+                    "AI_DEFAULT_PROVIDER=mock is not allowed in production; use gemini or openai."
+                )
             if self.ai_default_provider == "openai" and not self.openai_api_key:
                 raise ValueError(
                     "OPENAI_API_KEY must be configured in production when using OpenAI provider."

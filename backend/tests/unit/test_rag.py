@@ -205,6 +205,19 @@ def test_reciprocal_rank_fusion_scoring() -> None:
     assert scores[(doc_b, 0)] > scores[(doc_c, 0)]
 
 
+def test_fused_scores_are_normalised_so_min_score_is_reachable() -> None:
+    """Regression: raw RRF topped out at 1/61, so the 0.15 default rejected every chunk."""
+    doc_a, doc_b, doc_c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+
+    scores = reciprocal_rank_fusion(
+        [(doc_a, 0, 0.9), (doc_b, 0, 0.8)], [(doc_a, 0, 0.7), (doc_c, 0, 0.6)], k=60
+    )
+
+    assert scores[(doc_a, 0)] == pytest.approx(1.0)
+    assert all(0.0 < score <= 1.0 for score in scores.values())
+    assert scores[(doc_c, 0)] >= RAGQueryRequest(query="q").min_score
+
+
 # ---------------------------------------------------------------------------
 # RAG Service Grounded Answer & Citation Evaluation Tests
 # ---------------------------------------------------------------------------
@@ -259,7 +272,8 @@ async def test_rag_service_grounded_answer_with_citations() -> None:
         "Based on [Source: PostgreSQL Concurrency Architecture, Chunk: 0], MVCC provides ACID."
     )
 
-    req = RAGQueryRequest(query="How does PostgreSQL handle concurrency?", top_k=3, min_score=0.0)
+    # The default threshold, as the UI sends it, must admit a chunk that both searches rank first.
+    req = RAGQueryRequest(query="How does PostgreSQL handle concurrency?", top_k=3)
     res = await rag_service.answer_query(
         workspace_id=ws_id,
         project_id=project_id,

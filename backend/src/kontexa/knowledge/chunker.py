@@ -25,7 +25,7 @@ class TextChunk:
 class SlidingWindowChunker:
     """Splits normalized text into overlapping chunks using sliding windows.
 
-    Conforms to [docs/ARCHITECTURE.md § 5.5]:
+    Defaults:
     - Default window size: ~500 tokens (approx. 2000 characters).
     - Default overlap: ~50 tokens (approx. 200 characters).
     - Preserves chunk indexes, start/end character offsets, and semantic paragraphs.

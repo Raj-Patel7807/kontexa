@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from kontexa.api.deps import (
     get_current_user,
     get_github_pr_service,
+    require_csrf,
     require_workspace_membership,
 )
 from kontexa.database.models.users import User
@@ -53,6 +54,7 @@ async def get_pr_review_summary(
 
 @router.post(
     "/create-draft",
+    dependencies=[Depends(require_csrf)],
     response_model=DraftPRResponse,
     summary="Create Draft Pull Request",
     description=(

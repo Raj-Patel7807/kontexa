@@ -22,7 +22,7 @@ from kontexa.connectors.crypto import decrypt_token
 from kontexa.connectors.linear import LinearConnector
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
-from kontexa.core.exceptions import ResourceNotFoundError
+from kontexa.core.exceptions import ResourceNotFoundError, ValidationError
 from kontexa.database.models.context_graph import (
     ContextEdge,
     ContextNode,
@@ -494,19 +494,18 @@ class ContextGraphService:
             Integration.deleted_at.is_(None),
             Integration.enabled.is_(True),
         )
-        res = await self.db.execute(stmt)
-        integration = res.scalar_one_or_none()
-        if not integration or not integration.config:
-            return f"{provider.value}_oauth_mock_default_token"
-
-        encrypted = integration.config.get("encrypted_token")
+        integration = (await self.db.execute(stmt)).scalar_one_or_none()
+        encrypted = (integration.config or {}).get("encrypted_token") if integration else None
         if not encrypted:
-            return f"{provider.value}_oauth_mock_default_token"
-
+            if self.settings.app_env == "test":
+                return f"{provider.value}_oauth_mock_default_token"
+            raise ValidationError(f"{provider.value.capitalize()} is not connected.")
         try:
             return decrypt_token(encrypted, self.settings.connector_encryption_key)
-        except Exception:
-            return f"{provider.value}_oauth_mock_fallback_token"
+        except Exception as exc:
+            raise ValidationError(
+                f"Stored {provider.value} credentials are invalid. Reconnect it."
+            ) from exc
 
     def _node_to_response(self, node: ContextNode) -> ContextNodeResponse:
         now = datetime.now(UTC)

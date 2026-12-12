@@ -15,6 +15,8 @@ engine = create_async_engine(
     future=True,
     pool_size=settings.database_pool_size,
     max_overflow=settings.database_max_overflow,
+    # Managed Postgres and proxies close idle connections; test each one on checkout.
+    pool_pre_ping=True,
     connect_args=settings.database_connect_args,
 )
 
@@ -35,12 +37,17 @@ class Base(DeclarativeBase):
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency provider yielding an asynchronous SQLAlchemy database session."""
+    """Yield a session per request: commit if the request succeeds, roll back if it fails.
+
+    Services may still commit earlier themselves; this guarantees flushed work is not lost.
+    """
     async with AsyncSessionLocal() as session:
         try:
             yield session
-        finally:
-            await session.close()
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
 
 
 async def check_database_connection() -> None:

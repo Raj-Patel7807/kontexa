@@ -14,6 +14,7 @@ from kontexa.connectors.base import (
 from kontexa.connectors.crypto import decrypt_token, encrypt_token
 from kontexa.connectors.github import GitHubConnector
 from kontexa.core.config import Settings
+from kontexa.core.exceptions import ValidationError
 from kontexa.database.models.audit import AuditLog
 from kontexa.database.models.integrations import Integration
 from kontexa.database.models.projects import Project
@@ -99,6 +100,10 @@ def test_github_webhook_hmac_signature_validation() -> None:
     assert connector.validate_webhook_signature(b"tampered", valid_header, secret) is False
     # Missing header fails
     assert connector.validate_webhook_signature(payload, None, secret) is False
+
+    # Regression: with no secret configured, an empty-key HMAC used to be accepted.
+    empty_key_sig = "sha256=" + hmac.new(b"", payload, hashlib.sha256).hexdigest()
+    assert connector.validate_webhook_signature(payload, empty_key_sig, "") is False
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +236,7 @@ async def test_connector_service_oauth_and_disconnect_lifecycle() -> None:
         workspace_id=ws_id, user_id=user_id, provider=ConnectorType.GITHUB
     )
     assert "github.com" in init_res.authorization_url
-    assert str(ws_id) in init_res.state
+    assert str(ws_id) not in init_res.state  # opaque signed value, not raw ids
 
     # 2. Complete OAuth code exchange
     callback_payload = OAuthCallbackRequest(
@@ -308,3 +313,68 @@ async def test_connector_service_repository_linking() -> None:
     assert connected[0].full_name == "kontexa/kontexa-core"
     assert connected[0].project_id == project_id
     assert len(session.repositories) == 1
+
+
+async def test_connector_oauth_rejects_forged_or_foreign_state() -> None:
+    """Regression: state was 'ws:user:nonce' and the nonce was never checked."""
+    session = MockConnectorSession()
+    ws_id, other_ws, user_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    session.add(Workspace(id=ws_id, name="Eng WS"))
+    session.add(Workspace(id=other_ws, name="Other WS"))
+    ws_service = WorkspaceService(db=session)  # type: ignore[arg-type]
+    service = ConnectorService(db=session, ws_service=ws_service)  # type: ignore[arg-type]
+
+    init_res = await service.initiate_oauth(
+        workspace_id=ws_id, user_id=user_id, provider=ConnectorType.GITHUB
+    )
+    forged = f"{ws_id}:{user_id}:anything"
+    cases = [
+        (ws_id, user_id, ConnectorType.GITHUB, forged),
+        (other_ws, user_id, ConnectorType.GITHUB, init_res.state),
+        (ws_id, uuid.uuid4(), ConnectorType.GITHUB, init_res.state),
+        (ws_id, user_id, ConnectorType.LINEAR, init_res.state),
+    ]
+    for target_ws, target_user, provider, state in cases:
+        with pytest.raises(ValidationError, match="OAuth state"):
+            await service.handle_oauth_callback(
+                workspace_id=target_ws,
+                user_id=target_user,
+                provider=provider,
+                payload=OAuthCallbackRequest(code="c", state=state),
+            )
+
+
+def test_github_push_webhook_route_queues_sync() -> None:
+    """Signed push events reach the sync service; unsigned or malformed ones are refused."""
+    import json
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from fastapi.testclient import TestClient
+
+    from kontexa.api.deps import get_repository_sync_service
+    from kontexa.main import create_app
+
+    secret = "whsec"
+    sync = MagicMock()
+    sync.enqueue_for_push = AsyncMock(return_value=1)
+    app = create_app(Settings(_env_file=None, app_env="test"))  # type: ignore[call-arg]
+    app.dependency_overrides[get_repository_sync_service] = lambda: sync
+    client = TestClient(app)
+
+    def post(body: bytes, sig_secret: str | None) -> object:
+        headers = {"X-GitHub-Event": "push"}
+        if sig_secret is not None:
+            digest = hmac.new(sig_secret.encode(), body, hashlib.sha256).hexdigest()
+            headers["X-Hub-Signature-256"] = f"sha256={digest}"
+        return client.post("/api/v1/webhooks/github", content=body, headers=headers)
+
+    event = json.dumps({"ref": "refs/heads/main", "repository": {"full_name": "o/r"}}).encode()
+    with patch("kontexa.api.connectors.default_settings") as settings:
+        settings.github_webhook_secret = secret
+        assert post(event, None).status_code == 401  # type: ignore[attr-defined]
+        assert post(event, "wrong").status_code == 401  # type: ignore[attr-defined]
+        assert post(b"not json", secret).status_code == 400  # type: ignore[attr-defined]
+        ok = post(event, secret)
+        assert ok.status_code == 200  # type: ignore[attr-defined]
+        assert ok.json() == {"status": "accepted", "queued": 1}  # type: ignore[attr-defined]
+    sync.enqueue_for_push.assert_awaited_once_with("o/r", "refs/heads/main")

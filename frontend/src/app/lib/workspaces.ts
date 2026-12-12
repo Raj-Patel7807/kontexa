@@ -1,8 +1,8 @@
 /**
- * Workspace and Project API client functions for Kontexa.
+ * Workspace, member and project API client.
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { api, seg } from "./api";
 
 export interface WorkspaceItem {
     id: string;
@@ -33,201 +33,111 @@ export interface ProjectItem {
     updated_at: string;
 }
 
-export async function listWorkspacesApi(): Promise<WorkspaceItem[]> {
-    const res = await fetch(`${API_BASE_URL}/api/v1/workspaces`, {
-        method: "GET",
-        credentials: "include",
-        headers: { Accept: "application/json" },
-    });
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch workspaces: ${res.status}`,
-        );
-    }
-    return res.json();
+export function listWorkspacesApi(): Promise<WorkspaceItem[]> {
+    return api("/workspaces", { errorMessage: "Failed to load workspaces." });
 }
 
-export async function createWorkspaceApi(
+export function createWorkspaceApi(
     name: string,
     slug?: string,
     csrfToken?: string,
 ): Promise<WorkspaceItem> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-    const res = await fetch(`${API_BASE_URL}/api/v1/workspaces`, {
+    return api("/workspaces", {
         method: "POST",
-        credentials: "include",
-        headers,
-        body: JSON.stringify({ name, slug: slug || undefined }),
+        body: { name, slug: slug || undefined },
+        csrf: csrfToken,
+        errorMessage: "Failed to create workspace.",
     });
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to create workspace: ${res.status}`,
-        );
-    }
-    return res.json();
 }
 
-export async function getWorkspaceApi(
-    workspaceId: string,
-): Promise<WorkspaceItem> {
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch workspace: ${res.status}`,
-        );
-    }
-    return res.json();
+export function getWorkspaceApi(workspaceId: string): Promise<WorkspaceItem> {
+    return api(`/workspaces/${seg(workspaceId)}`, { errorMessage: "Failed to load workspace." });
 }
 
-export async function updateWorkspaceApi(
+export function updateWorkspaceApi(
     workspaceId: string,
     data: { name?: string; slug?: string },
     csrfToken?: string,
 ): Promise<WorkspaceItem> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}`,
-        {
-            method: "PATCH",
-            credentials: "include",
-            headers,
-            body: JSON.stringify(data),
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to update workspace: ${res.status}`,
-        );
-    }
-    return res.json();
+    return api(`/workspaces/${seg(workspaceId)}`, {
+        method: "PATCH",
+        body: data,
+        csrf: csrfToken,
+        errorMessage: "Failed to update workspace.",
+    });
 }
 
-export async function listMembersApi(
-    workspaceId: string,
-): Promise<WorkspaceMember[]> {
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/members`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch members: ${res.status}`,
-        );
-    }
-    return res.json();
+export function listMembersApi(workspaceId: string): Promise<WorkspaceMember[]> {
+    return api(`/workspaces/${seg(workspaceId)}/members`, {
+        errorMessage: "Failed to load members.",
+    });
 }
 
-export async function addMemberApi(
+export function addMemberApi(
     workspaceId: string,
     email: string,
     role: string,
     csrfToken?: string,
 ): Promise<WorkspaceMember> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/members`,
-        {
-            method: "POST",
-            credentials: "include",
-            headers,
-            body: JSON.stringify({ email, role }),
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to add member: ${res.status}`,
-        );
-    }
-    return res.json();
+    return api(`/workspaces/${seg(workspaceId)}/members`, {
+        method: "POST",
+        body: { email, role },
+        csrf: csrfToken,
+        errorMessage: "Failed to add member.",
+    });
 }
 
-export async function listProjectsApi(
-    workspaceId: string,
-): Promise<ProjectItem[]> {
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch projects: ${res.status}`,
-        );
-    }
-    return res.json();
+export function listProjectsApi(workspaceId: string): Promise<ProjectItem[]> {
+    return api(`/workspaces/${seg(workspaceId)}/projects`, {
+        errorMessage: "Failed to load projects.",
+    });
 }
 
-export async function createProjectApi(
+export function createProjectApi(
     workspaceId: string,
     name: string,
     slug?: string,
     description?: string,
     csrfToken?: string,
 ): Promise<ProjectItem> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects`,
-        {
-            method: "POST",
-            credentials: "include",
-            headers,
-            body: JSON.stringify({
-                name,
-                slug: slug || undefined,
-                description: description || undefined,
-            }),
-        },
-    );
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to create project: ${res.status}`,
-        );
-    }
-    return res.json();
+    return api(`/workspaces/${seg(workspaceId)}/projects`, {
+        method: "POST",
+        body: { name, slug: slug || undefined, description: description || undefined },
+        csrf: csrfToken,
+        errorMessage: "Failed to create project.",
+    });
+}
+
+export function updateMemberRoleApi(
+    workspaceId: string,
+    userId: string,
+    role: string,
+): Promise<WorkspaceMember> {
+    return api(`/workspaces/${seg(workspaceId)}/members/${seg(userId)}`, {
+        method: "PATCH",
+        body: { role },
+        errorMessage: "Failed to change the role.",
+    });
+}
+
+export function removeMemberApi(workspaceId: string, userId: string): Promise<void> {
+    return api(`/workspaces/${seg(workspaceId)}/members/${seg(userId)}`, {
+        method: "DELETE",
+        errorMessage: "Failed to remove the member.",
+    });
+}
+
+/** Workspace metadata, projects, repositories and audit log as JSON (admins only, no secrets). */
+export function exportWorkspaceApi(workspaceId: string): Promise<Record<string, unknown>> {
+    return api(`/workspaces/${seg(workspaceId)}/privacy/export`, {
+        errorMessage: "Failed to export workspace data.",
+    });
+}
+
+/** Delete the workspace and wipe its integration tokens (owners only). */
+export function purgeWorkspaceApi(workspaceId: string): Promise<{ status: string }> {
+    return api(`/workspaces/${seg(workspaceId)}/privacy/purge`, {
+        method: "DELETE",
+        errorMessage: "Failed to delete the workspace.",
+    });
 }

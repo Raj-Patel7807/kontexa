@@ -154,8 +154,7 @@ CREATE TABLE document_chunks (
     CONSTRAINT uq_document_chunks_document_version_id_chunk_index
         UNIQUE (document_version_id, chunk_index)
 );
-CREATE INDEX idx_chunks_embedding ON document_chunks
-    USING ivfflat (embedding vector_l2_ops) WITH (lists = 100);
+-- No vector index: retrieval is an exact cosine scan scoped to one project (docs/DECISIONS.md, decision 14).
 
 CREATE TABLE integrations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -217,6 +216,7 @@ CREATE TABLE sync_jobs (
     trigger VARCHAR(20) NOT NULL DEFAULT 'manual',
     started_at TIMESTAMPTZ,
     ended_at TIMESTAMPTZ,
+    run_after TIMESTAMPTZ,
     records_processed INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
     metadata JSONB,
@@ -225,6 +225,7 @@ CREATE TABLE sync_jobs (
 );
 CREATE INDEX idx_sync_jobs_workspace ON sync_jobs (workspace_id);
 CREATE INDEX idx_sync_jobs_status ON sync_jobs (status);
+CREATE INDEX idx_sync_jobs_claim ON sync_jobs (status, run_after, created_at);
 
 CREATE TABLE approvals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

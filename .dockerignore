@@ -1,0 +1,20 @@
+# Images are built from the repository root; send only what the Dockerfiles copy.
+.git
+tmp/
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+backend/data/
+backend/certificates/
+certificates/
+.playwright-mcp/
+.vscode/
+.idea/
+*.log

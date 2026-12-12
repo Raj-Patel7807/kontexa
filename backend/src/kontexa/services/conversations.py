@@ -410,6 +410,28 @@ class ConversationService:
 
         return user_msg, assistant_msg
 
+    async def authorize_stream(
+        self,
+        workspace_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        """Run the stream's access checks before any response bytes are sent.
+
+        A StreamingResponse commits to 200 before its generator runs, so denial raised inside
+        the generator would surface as a broken stream instead of 403/404.
+        """
+        await self.ws_service.require_workspace_access(
+            workspace_id=workspace_id,
+            user_id=user_id,
+            required_role=WorkspaceRole.MEMBER,
+        )
+        await self.get_conversation(
+            workspace_id=workspace_id,
+            conversation_id=conversation_id,
+            user_id=user_id,
+        )
+
     async def stream_message(
         self,
         workspace_id: uuid.UUID,

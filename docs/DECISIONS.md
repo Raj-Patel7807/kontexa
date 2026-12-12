@@ -1,169 +1,170 @@
-# Architecture Decision Records (ADRs)
+# Technical Decisions
 
-This document records the foundational architecture and engineering decisions established for Kontexa.
+The decisions that shape Kontexa, with the reason for each and what it costs. Numbers are stable;
+a decision that replaces another says so.
 
----
+## 1. One FastAPI modular monolith
 
-## ADR-001: Modular Monolith Backend Architecture
+- **Decision**: All backend domains (auth, workspaces, chat, knowledge, connectors, code, agent)
+  live in one FastAPI application under `backend/src/kontexa/`. A second process, the worker,
+  runs from the same codebase.
+- **Reason**: One database transaction boundary, one migration history and one deployable. The
+  project has no scaling need that would justify network calls between services.
+- **Alternatives**: Microservices, rejected for the operational cost.
+- **Consequences**: Module boundaries are kept by convention: route handlers stay thin and
+  business logic lives in `services/`.
 
-- **Status**: Accepted
-- **Context**: The product requires complex coordination across authentication, conversations, document retrieval, and external connectors. Splitting into microservices introduces distributed transactions, RPC overhead, complex deployment, and network failure modes.
-- **Decision**: Build the Kontexa backend as a single FastAPI modular monolith (`backend/src/kontexa/`). Domain modules (auth, workspaces, chat, rag, connectors, agent) maintain explicit interfaces and layers.
-- **Consequences**:
-    - _Positive_: Simple local development, single database transaction boundary, unified migration history, easy deployment on single container host (Render / Railway).
-    - _Negative_: Developers must enforce internal boundaries strictly to prevent circular dependencies.
+## 2. PostgreSQL with pgvector for everything persistent
 
----
+- **Decision**: PostgreSQL 16 stores relational data and embeddings (`pgvector`). Alembic
+  migrations in `backend/migrations/` are the only source of truth for the schema.
+  `infrastructure/database/schema.sql` is a bootstrap reference that a test keeps in step with
+  the models.
+- **Reason**: Chunks and their documents change in one transaction, and there is one backup.
+- **Alternatives**: A separate vector database (Pinecone, Qdrant), rejected to avoid keeping two
+  stores in sync.
+- **Consequences**: Vector search performance depends on PostgreSQL (see decision 14).
 
-## ADR-002: PostgreSQL 16 with pgvector for Relational and Vector Data
+## 3. Redis only for rate-limit counters
 
-- **Status**: Accepted
-- **Context**: Kontexa requires relational tables for users, workspaces, projects, and conversations, along with vector similarity search for document and code chunks. Using a standalone vector database (e.g. Pinecone, Qdrant) requires dual-database transactions and data synchronization.
-- **Decision**: Use PostgreSQL 16 with the `pgvector` extension for both relational records and embedding vectors.
-- **Consequences**:
-    - _Positive_: Atomic transactions across relational entities and vector chunks, ACID guarantees, single backup and restore pipeline (Aiven managed PostgreSQL).
-    - _Negative_: Large-scale vector indexing requires tuning PostgreSQL memory parameters (`maintenance_work_mem`, IVFFlat/HNSW lists).
+- **Decision**: Redis holds rate-limit counters. Sessions, jobs and all other state are in
+  PostgreSQL. When Redis is unreachable, rate limiting falls back to per-process memory.
+- **Reason**: Redis can be flushed or lost without losing data.
+- **Consequences**: `/ready` still reports Redis, so a production deployment needs it.
 
----
+## 4. Provider-independent AI gateway
 
-## ADR-003: Targeted Redis Utilization
+- **Decision**: Every completion, stream and embedding goes through `ai/gateway.py`. Providers
+  (`mock`, `openai`, `gemini`) implement one interface and call their HTTP APIs with `httpx`; no
+  vendor SDK is used.
+- **Reason**: Models can change through configuration, and tests run against a deterministic mock.
+- **Consequences**: The gateway normalises streaming and token usage across providers. Production
+  refuses the mock provider.
 
-- **Status**: Accepted
-- **Context**: A fast in-memory store is needed for short-lived operational concerns, but persisting critical application state in Redis introduces data loss risks.
-- **Decision**: Restrict Redis to short-lived caching, session token storage, rate-limiting counters, and job queues. PostgreSQL remains the sole permanent system of record.
-- **Consequences**:
-    - _Positive_: Clean separation between volatile cache and durable storage; Redis can be flushed or restarted without data loss.
+## 5. Gemini defaults with 1536-dimension embeddings
 
----
+- **Decision**: Chat uses `gemini-3.6-flash`; embeddings use `gemini-embedding-2` requested at
+  1536 dimensions to match the `vector(1536)` column.
+- **Reason**: The earlier model ids had been shut down, and the vector column size is fixed by
+  the schema.
+- **Consequences**: Changing the embedding model requires the same dimension or a migration and
+  re-indexing.
 
-## ADR-004: Monorepo Layout with Next.js 16 and FastAPI
+## 6. HttpOnly cookie sessions stored in PostgreSQL
 
-- **Status**: Accepted
-- **Context**: Frontend (web client) and Backend (API) evolve tightly together during rapid iterative feature sprints.
-- **Decision**: Maintain both in a single repository: `frontend/` (Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4) and `backend/` (FastAPI, Python 3.12+, uv).
-- **Consequences**:
-    - _Positive_: Atomic cross-stack commits, unified PR review, simplified Docker Compose orchestration.
-    - _Negative_: Tooling must accommodate both Node.js and Python ecosystems.
+- **Decision**: Login issues a random 256-bit token in an `HttpOnly` cookie; only its SHA-256 hash
+  is stored in `user_sessions`. Passwords use PBKDF2-HMAC-SHA256 with 600,000 iterations.
+- **Reason**: Tokens cannot be read by JavaScript, and sessions can be revoked at once.
+- **Alternatives**: Stateless JWTs, rejected because they cannot be revoked before they expire.
+- **Consequences**: The frontend and API are on different origins in production, so the cookie is
+  `Secure; SameSite=None` and CSRF tokens are required (decision 7).
 
----
+## 7. CSRF tokens on every session write, enforced by a test
 
-## ADR-005: Provider-Independent AI Gateway Boundary
+- **Decision**: Every session-authenticated POST/PUT/PATCH/DELETE route depends on
+  `require_csrf` (HMAC-signed token in `X-CSRF-Token`). `test_csrf_coverage.py` walks all routes
+  and fails if one is missing it; register, login, OAuth callbacks and the signed GitHub webhook
+  are listed exceptions.
+- **Reason**: With `SameSite=None` the token is the only CSRF defence, and routes added one by one
+  had been missed.
 
-- **Status**: Accepted
-- **Context**: Hardcoding vendor SDKs (e.g. `openai` or `anthropic`) directly into conversation or retrieval domain logic couples the codebase to specific model providers and prevents seamless failover or local testing.
-- **Decision**: Isolate all LLM and embedding invocations behind an internal gateway abstraction (`AIGateway` interface). Domain modules receive typed responses without knowing the underlying vendor.
-- **Consequences**:
-    - _Positive_: Enables switching models via configuration, mockable test providers for CI, and multi-provider load balancing.
-    - _Negative_: Internal abstraction must normalize streaming events and token usage formats across vendors.
+## 8. OAuth state in a signed HttpOnly cookie
 
----
+- **Decision**: OAuth `init` stores state, nonce and PKCE verifier in an HMAC-signed, 10-minute
+  cookie; `callback` reads and clears it. Google ID tokens are verified against Google's JWKS.
+  Connector OAuth signs its `state` the same way.
+- **Reason**: The browser previously supplied both the state and its expected value.
 
-## ADR-006: Alembic Migrations as Sole Database Source of Truth
+## 9. Canned integration responses only in tests
 
-- **Status**: Accepted
-- **Context**: Static SQL scripts can drift from SQLAlchemy ORM models if maintained separately.
-- **Decision**: Alembic migrations under `backend/migrations/versions/` are the sole authoritative source of truth for the database schema. `infrastructure/database/schema.sql` is strictly for bootstrapping empty instances and must be verified against Alembic.
-- **Consequences**:
-    - _Positive_: Version-controlled, reversible schema evolution tested in CI.
-    - _Negative_: Every schema change requires generating and verifying an Alembic migration.
+- **Decision**: Connectors and OAuth return fake data only when `APP_ENV=test`. Elsewhere a missing
+  provider configuration returns `503 CONNECTOR_NOT_CONFIGURED`.
+- **Reason**: The UI must never show fabricated data as real.
+- **Consequences**: Using connectors locally requires real OAuth apps.
 
----
+## 10. Server-Sent Events for streaming
 
-## ADR-007: Strict Truthfulness & Status Classification Policy
+- **Decision**: Chat replies stream over `text/event-stream` from a POST endpoint; the frontend
+  parses the stream with a small incremental parser.
+- **Reason**: Plain HTTP that carries the session cookie; the conversation is one-directional per
+  reply.
+- **Alternatives**: WebSockets, rejected as unnecessary for request/response streaming.
 
-- **Status**: Accepted
-- **Context**: Complex AI projects frequently suffer from "documentation debt" where documentation claims features exist when only database tables or dummy UI screens are present.
-- **Decision**: Enforce four strict status labels across all documentation: **`Implemented`**, **`Partial`**, **`Planned`**, and **`Deprecated`**. Never label a feature as `Implemented` unless it has functional user-reachable code and automated test coverage.
-- **Consequences**:
-    - _Positive_: Eliminates ambiguity for developers, contributors, and reviewers; ensures complete transparency.
-    - _Negative_: Requires disciplined updates to docs during every sprint.
+## 11. Hybrid retrieval with Reciprocal Rank Fusion
 
----
+- **Decision**: Retrieval combines pgvector cosine similarity with PostgreSQL full-text search
+  (`to_tsvector` / `ts_rank`) and merges the rankings with RRF (k = 60). Fused scores are
+  normalised to 0–1 so the default `min_score` threshold is meaningful.
+- **Reason**: Vector search misses exact identifiers; keyword search misses paraphrases.
+- **Consequences**: There is no semantic-similarity floor, so an unrelated question can still
+  cite the nearest chunk.
 
-## ADR-008: Human-in-the-Loop Control for Agent Write Actions
+## 12. Database-backed job queue
 
-- **Status**: Accepted
-- **Context**: Autonomous AI agents modifying code or external systems without human review introduce security risks, repository corruption, and unintended side effects.
-- **Decision**: All agent actions are read-only by default. Any write action (editing code, pushing git branches, creating draft pull requests, updating tickets) requires an explicit human approval step cryptographically bound to an immutable plan hash.
-- **Consequences**:
-    - _Positive_: Prevents hallucinated commands or unauthorized mutations; safe for sensitive repositories.
-    - _Negative_: Requires UI approval flows and prevents 100% hands-off automation.
+- **Decision**: The API inserts `pending` rows into `sync_jobs`; the worker claims them with
+  `SELECT … FOR UPDATE SKIP LOCKED`, retries with exponential backoff (`run_after`), dead-letters
+  after three attempts and requeues jobs whose 10-minute lease expired.
+- **Reason**: Durable and transactional with no extra infrastructure; several workers are safe.
+- **Alternatives**: Celery or a Redis queue, rejected as extra moving parts.
+- **Consequences**: The worker polls (2 s when idle).
 
----
+## 13. Human-approved agent changes that are never executed
 
-## ADR-009: Phased Connector Strategy with GitHub as Deep MVP Connector
+- **Decision**: An agent task produces a plan bound to `plan_hash = SHA-256(canonical plan)`.
+  Approval must quote the same hash. On approval the agent writes new file contents for the
+  planned files only, builds unified diffs and syntax-checks Python and JSON by parsing them. Test
+  commands are reported as not run. A draft pull request is opened only on request; nothing is
+  merged.
+- **Reason**: Running a repository's tests on the API host would execute untrusted code with the
+  server's network and secrets, and the deployment has no container sandbox.
+- **Consequences**: There is no pre-PR test signal; the repository's own CI runs the tests on the
+  draft PR.
 
-- **Status**: Accepted
-- **Context**: The long-term product vision encompasses a wide ecosystem (code, chat, email, project management, wikis, and observability). Attempting to build 10+ connectors simultaneously in the first release would result in shallow, fragile integrations that provide minimal developer value.
-- **Decision**: Focus first-release engineering strictly on GitHub as a deep connector (repository sync, AST symbol extraction, commit history, file/line citations, and draft PR creation), accompanied by exactly one secondary connector (Linear or Jira) to demonstrate cross-source context correlation. Defer Slack, Discord, Notion, Confluence, Gmail, Outlook, Sentry, Datadog, and additional VCS providers to subsequent phases.
-- **Consequences**:
-    - _Positive_: Delivers a cohesive, high-utility developer experience for code intelligence before expanding integration breadth; limits security attack surface and OAuth management complexity.
-    - _Negative_: Users requesting communication or observability connectors must wait for subsequent phases.
+## 14. Exact cosine search without a vector index
 
----
+- **Decision**: The unused `ivfflat` index was dropped (migration `20261212_0006`); searches scan
+  one project's chunks exactly.
+- **Reason**: Retrieval orders by cosine distance, which the L2 index never served, and an
+  approximate index filters by tenant only after the nearest-neighbour step.
+- **Consequences**: Cost grows linearly with a project's chunks. Add an HNSW cosine index with
+  iterative scans when a project reaches tens of thousands of chunks.
 
-## ADR-010: Server-Sent Events (SSE) for Real-Time Streaming
+## 15. Next.js client app with one API client
 
-- **Status**: Accepted
-- **Context**: The conversational assistant requires real-time token streaming to deliver responsive UX with minimal time-to-first-token. Transport candidates include WebSockets, Server-Sent Events (SSE), and HTTP chunked transfer.
-- **Decision**: Adopt Server-Sent Events (SSE) via `text/event-stream` over standard HTTP.
-- **Consequences**:
-    - _Positive_: Works out-of-the-box over standard HTTP/2, corporate firewalls, and Vercel proxy rewrites; passes standard HttpOnly session cookies without custom handshake auth; native browser reconnect handling via `EventSource`; half-duplex nature matches the request-response conversational pattern.
-    - _Negative_: Unidirectional from server to client; client cancellations require an explicit HTTP cancellation request or socket drop.
+- **Decision**: Keep Next.js 16 (App Router) with client components. Signed-in pages share one
+  layout that loads the session, workspace and project once. `src/app/lib/api.ts` is the only
+  place that calls `fetch`: it adds the API base URL, cookies and CSRF, and turns errors into
+  `ApiError`.
+- **Reason**: The app already built and deployed on Vercel; a move to Vite would change routing
+  and hosting for no user-facing gain.
+- **Consequences**: `NEXT_PUBLIC_API_URL` is fixed at build time.
 
----
+## 16. In-house client query cache
 
-## ADR-011: HttpOnly Secure Cookie-Based Session Architecture with Redis Lookup
+- **Decision**: A small module (`app/lib/query-cache.ts`, `use-query.ts`) caches list reads with
+  stale-while-revalidate, request de-duplication and refetch on focus. Sidebar links prefetch on
+  hover. The cache is cleared on sign-out.
+- **Reason**: Revisiting a page should not refetch and show skeletons; the app needs no more
+  than this.
+- **Alternatives**: TanStack Query, worth adopting if retries or garbage collection are needed.
 
-- **Status**: Accepted
-- **Context**: Authentication tokens stored in browser `localStorage` or `sessionStorage` are vulnerable to exfiltration via Cross-Site Scripting (XSS). Pure stateless JWTs cannot be revoked immediately upon logout or compromise.
-- **Decision**: Issue random, cryptographically secure 256-bit session tokens stored in `HttpOnly`, `SameSite=Lax`, `Secure` browser cookies. Cache session profiles in Redis (900-second sliding TTL) with PostgreSQL backup.
-- **Consequences**:
-    - _Positive_: Complete immunity against JavaScript-based token theft (XSS); instant session revocation via `redis.delete()`; sub-millisecond session validation on hot requests.
-    - _Negative_: Requires stateful session management and Redis availability.
+## 17. Markdown rendered without HTML
 
----
+- **Decision**: A small parser turns Markdown into React elements; raw HTML is shown as text and
+  links are limited to http(s) and mailto.
+- **Reason**: Model output and documents are untrusted; this avoids an HTML sanitizer.
+- **Consequences**: Only common Markdown is supported (no nested lists or footnotes).
 
-## ADR-012: Decoupled Worker Process for Background Tasks
+## 18. Tests never read the local `.env`
 
-- **Status**: Accepted
-- **Context**: Operations such as repository synchronization, AST symbol parsing, document embedding, and sandboxed test execution require significant CPU and wall-clock time (10s to 5 minutes). Running these inside FastAPI async request handlers blocks event loops and triggers HTTP gateway timeouts.
-- **Decision**: Run a dedicated background worker process sharing the codebase, PostgreSQL database, and Redis task queue. The web API enqueues tasks; the worker executes them asynchronously.
-- **Consequences**:
-    - _Positive_: Web API maintains sub-100ms response times; workers can be scaled independently on Render/Railway based on queue depth; sandbox execution failures cannot crash the web API.
-    - _Negative_: Requires running and monitoring a secondary container process in deployment.
+- **Decision**: `KONTEXA_ENV_FILE` sets the dotenv path; the test suite sets it to empty. Frontend
+  unit tests run on Node's built-in test runner with no extra dependency.
+- **Reason**: A developer's `.env` with real keys must not change test results or make network
+  calls.
 
----
+## 19. Slim runtime image and a one-shot migration step
 
-## ADR-013: Hybrid Vector and Lexical Retrieval Strategy with RRF
-
-- **Status**: Accepted
-- **Context**: Pure vector search struggles with exact code identifiers, class names, and error strings (e.g. `test_models_initialization`). Pure lexical search fails on conceptual queries (e.g. "how are session tokens verified").
-- **Decision**: Implement hybrid retrieval combining `pgvector` cosine similarity search with PostgreSQL trigram (`pg_trgm`) and full-text search (`tsvector`), merged via Reciprocal Rank Fusion (RRF).
-- **Consequences**:
-    - _Positive_: Superior recall and precision across both conceptual questions and exact code symbol inquiries; all search operations remain within the single PostgreSQL database.
-    - _Negative_: Requires creating and maintaining both vector IVFFlat indexes and GIN/trigram text indexes.
-
----
-
-## ADR-014: Two-Phase Hash-Bound Agent Approval Model
-
-- **Status**: Accepted
-- **Context**: Allowing autonomous AI agents to modify code, execute terminal commands, or push git branches without human review creates intolerable risks of hallucination, accidental deletion, or prompt injection exploitation.
-- **Decision**: Enforce a mandatory two-phase workflow for all mutating agent tasks:
-    1. _Planning Phase_: The agent generates an execution manifest (diff hunks, file targets, shell commands) and computes `plan_hash = SHA256(canonical_manifest)`.
-    2. _Execution Phase_: Execution is rejected unless the developer submits a signed approval containing the identical `plan_hash`.
-- **Consequences**:
-    - _Positive_: Cryptographically guarantees that what the developer saw and approved is strictly what executes; prevents unauthorized drift or command injection.
-    - _Negative_: Requires an interactive UI approval step, preventing fully autonomous unattended execution.
-
----
-
-## ADR-015: URL Path-Based API Versioning (`/api/v1/`)
-
-- **Status**: Accepted
-- **Context**: System contracts must evolve predictably without breaking web clients or integrations.
-- **Decision**: Prefix all domain, entity, and product endpoints with `/api/v1/`. Health checks retain `/health` and `/api/v1/health`.
-- **Consequences**:
-    - _Positive_: Explicit contract boundaries, straightforward router modularity in FastAPI, clear deprecation path for future breaking changes.
-    - _Negative_: URL paths include explicit version segments.
+- **Decision**: The backend image installs locked runtime dependencies in a builder stage and
+  runs on `python:3.12-slim` as uid 1001, with uvicorn as PID 1. Compose runs a `migrate` service
+  before the API and worker; Render runs `alembic upgrade head` as the pre-deploy command.
+- **Reason**: A smaller non-root image, and the schema is always migrated before the app starts.

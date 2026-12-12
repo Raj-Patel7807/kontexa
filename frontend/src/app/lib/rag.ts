@@ -1,6 +1,8 @@
 /**
- * Client API utilities for RAG hybrid retrieval and grounded Q&A.
+ * Retrieval and grounded question answering over project knowledge.
  */
+
+import { api, seg } from "./api";
 
 export interface ChunkCitation {
     document_id: string;
@@ -42,80 +44,34 @@ export interface RAGAnswerResponse {
     diagnostics: RetrievalDiagnostics;
 }
 
-const API_PREFIX = "/api/v1";
+function ragPath(workspaceId: string, projectId: string, action: string): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}/rag/${action}`;
+}
 
-/**
- * Perform standalone semantic retrieval of ranked chunk citations.
- */
-export async function retrieveSourcesApi(
+export function retrieveSourcesApi(
     workspaceId: string,
     projectId: string,
     payload: RAGQueryRequest,
     csrfToken?: string,
 ): Promise<RAGRetrievalResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/rag/retrieve`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail?.message ||
-                errorData.detail ||
-                "Failed to retrieve sources.",
-        );
-    }
-
-    return res.json();
+    return api(ragPath(workspaceId, projectId, "retrieve"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Failed to search sources.",
+    });
 }
 
-/**
- * Generate a grounded answer based strictly on retrievable project knowledge.
- */
-export async function queryRAGApi(
+export function queryRAGApi(
     workspaceId: string,
     projectId: string,
     payload: RAGQueryRequest,
     csrfToken?: string,
 ): Promise<RAGAnswerResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/rag/query`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail?.message ||
-                errorData.detail ||
-                "Failed to generate grounded answer.",
-        );
-    }
-
-    return res.json();
+    return api(ragPath(workspaceId, projectId, "query"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Failed to answer from your documents.",
+    });
 }

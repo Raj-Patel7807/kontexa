@@ -1,6 +1,8 @@
 /**
- * Client API utilities for Sprint 19 Tool Registry, Execution, and Human Approvals.
+ * Tool registry, execution and approval API client.
  */
+
+import { api, seg } from "./api";
 
 export type ToolRiskTier =
     "read_only" | "low_risk" | "write_approval_required" | "critical";
@@ -65,144 +67,64 @@ export interface ApprovalResponse {
     is_expired: boolean;
 }
 
-const API_PREFIX = "/api/v1";
-
-export async function listToolsApi(
-    workspaceId: string,
-    projectId: string,
-): Promise<ToolDefinition[]> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools`,
-        {
-            method: "GET",
-            credentials: "include",
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Failed to fetch tools: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+function projPath(workspaceId: string, projectId: string, suffix: string): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}${suffix}`;
 }
 
-export async function executeToolApi(
+export function listToolsApi(workspaceId: string, projectId: string): Promise<ToolDefinition[]> {
+    return api(projPath(workspaceId, projectId, "/tools"), { errorMessage: "Failed to load tools." });
+}
+
+export function executeToolApi(
     workspaceId: string,
     projectId: string,
     payload: ToolExecutionRequest,
     csrfToken?: string,
 ): Promise<ToolExecutionResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools/execute`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Tool execution failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, "/tools/execute"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Tool execution failed.",
+    });
 }
 
-export async function requestApprovalApi(
+export function requestApprovalApi(
     workspaceId: string,
     projectId: string,
     payload: ApprovalRequestCreate,
     csrfToken?: string,
 ): Promise<ApprovalResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools/approvals`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Approval request failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, "/tools/approvals"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Failed to request approval.",
+    });
 }
 
-export async function listApprovalsApi(
+export function listApprovalsApi(
     workspaceId: string,
     projectId: string,
     status?: string,
 ): Promise<ApprovalResponse[]> {
-    const url = status
-        ? `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools/approvals?status=${status}`
-        : `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools/approvals`;
-
-    const res = await fetch(url, {
-        method: "GET",
-        credentials: "include",
+    return api(projPath(workspaceId, projectId, "/tools/approvals"), {
+        query: { status },
+        errorMessage: "Failed to load approvals.",
     });
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Failed to list approvals: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
 }
 
-export async function decideApprovalApi(
+export function decideApprovalApi(
     workspaceId: string,
     projectId: string,
     approvalId: string,
     payload: ApprovalDecisionRequest,
     csrfToken?: string,
 ): Promise<ApprovalResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/tools/approvals/${approvalId}/decision`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Approval decision failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, `/tools/approvals/${seg(approvalId)}/decision`), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Failed to record the decision.",
+    });
 }

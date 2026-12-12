@@ -19,6 +19,7 @@ from kontexa.connectors.base import (
 from kontexa.connectors.models import CommitMetadata, FetchedBlobContent, RepoTreeEntry
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
+from kontexa.core.exceptions import ConnectorNotConfiguredError
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +32,14 @@ class LinearConnector(BaseConnector):
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or default_settings
-        self.client_id = self.settings.linear_client_id or "mock_linear_client_id"
-        self.client_secret = self.settings.linear_client_secret or "mock_linear_client_secret"
+        self.client_id = self.settings.linear_client_id or ""
+        self.client_secret = self.settings.linear_client_secret or ""
         self.redirect_uri = self.settings.linear_redirect_uri
+
+    @property
+    def _fake(self) -> bool:
+        """Canned responses exist only for the automated test environment."""
+        return self.settings.app_env == "test"
 
     @property
     def provider_type(self) -> ConnectorType:
@@ -50,6 +56,8 @@ class LinearConnector(BaseConnector):
         self, state: str, redirect_uri: str | None = None
     ) -> OAuthAuthorizationUrl:
         """Construct Linear OAuth authorization URL with explicit scopes."""
+        if not self.client_id and not self._fake:
+            raise ConnectorNotConfiguredError("Linear")
         target_redirect = redirect_uri or self.redirect_uri
         params = {
             "client_id": self.client_id,
@@ -70,13 +78,15 @@ class LinearConnector(BaseConnector):
         self, code: str, redirect_uri: str | None = None
     ) -> OAuthTokenBundle:
         """Exchange temporary code for Linear OAuth access token."""
-        if code.startswith("mock_") or self.settings.app_env in ["test", "development"]:
+        if self._fake:
             return OAuthTokenBundle(
                 access_token=f"lin_oauth_{code}_token",
                 token_type="Bearer",
                 expires_in_seconds=31536000,
                 scopes=LINEAR_DEFAULT_SCOPES,
             )
+        if not self.client_id:
+            raise ConnectorNotConfiguredError("Linear")
 
         target_redirect = redirect_uri or self.redirect_uri
         payload = {
@@ -109,10 +119,7 @@ class LinearConnector(BaseConnector):
         self, access_token: str, team_id: str | None = None
     ) -> list[dict[str, Any]]:
         """Fetch issues from Linear GraphQL API or mock environment."""
-        if access_token.startswith("lin_oauth_mock") or self.settings.app_env in [
-            "test",
-            "development",
-        ]:
+        if self._fake:
             return [
                 {
                     "id": "lin-issue-101",
@@ -195,10 +202,7 @@ class LinearConnector(BaseConnector):
 
     async def revoke_token(self, access_token: str) -> bool:
         """Linear token revocation request."""
-        if access_token.startswith("lin_oauth_mock") or self.settings.app_env in [
-            "test",
-            "development",
-        ]:
+        if self._fake:
             return True
 
         headers = {"Authorization": f"Bearer {access_token}"}

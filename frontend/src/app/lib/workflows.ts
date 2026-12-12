@@ -1,6 +1,8 @@
 /**
- * Client API utilities for Sprint 18 Developer Intelligence Workflows.
+ * Developer workflow (explain, investigate, review) API client.
  */
+
+import { api, seg } from "./api";
 
 import { CodeCitation } from "./code";
 
@@ -69,113 +71,62 @@ export interface ReviewDiffRequest {
     repository_id?: string | null;
 }
 
-const API_PREFIX = "/api/v1";
-
-async function postWorkflowApi<TReq, TRes>(
+function postWorkflow<T>(
     workspaceId: string,
     projectId: string,
     endpoint: string,
-    payload: TReq,
+    payload: T,
     csrfToken?: string,
-): Promise<TRes> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/workflows/${endpoint}`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Workflow request failed: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+): Promise<WorkflowResultResponse> {
+    return api(`/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}/workflows/${endpoint}`, {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Workflow request failed.",
+    });
 }
 
-export async function explainCodeWorkflowApi(
+export function explainCodeWorkflowApi(
     workspaceId: string,
     projectId: string,
     payload: ExplainCodeRequest,
     csrfToken?: string,
 ): Promise<WorkflowResultResponse> {
-    return postWorkflowApi(
-        workspaceId,
-        projectId,
-        "explain-code",
-        payload,
-        csrfToken,
-    );
+    return postWorkflow(workspaceId, projectId, "explain-code", payload, csrfToken);
 }
 
-export async function explainArchitectureWorkflowApi(
+export function explainArchitectureWorkflowApi(
     workspaceId: string,
     projectId: string,
     payload: ExplainArchitectureRequest,
     csrfToken?: string,
 ): Promise<WorkflowResultResponse> {
-    return postWorkflowApi(
-        workspaceId,
-        projectId,
-        "explain-architecture",
-        payload,
-        csrfToken,
-    );
+    return postWorkflow(workspaceId, projectId, "explain-architecture", payload, csrfToken);
 }
 
-export async function investigateBugWorkflowApi(
+export function investigateBugWorkflowApi(
     workspaceId: string,
     projectId: string,
     payload: InvestigateBugRequest,
     csrfToken?: string,
 ): Promise<WorkflowResultResponse> {
-    return postWorkflowApi(
-        workspaceId,
-        projectId,
-        "investigate-bug",
-        payload,
-        csrfToken,
-    );
+    return postWorkflow(workspaceId, projectId, "investigate-bug", payload, csrfToken);
 }
 
-export async function suggestTestsWorkflowApi(
+export function suggestTestsWorkflowApi(
     workspaceId: string,
     projectId: string,
     payload: SuggestTestsRequest,
     csrfToken?: string,
 ): Promise<WorkflowResultResponse> {
-    return postWorkflowApi(
-        workspaceId,
-        projectId,
-        "suggest-tests",
-        payload,
-        csrfToken,
-    );
+    return postWorkflow(workspaceId, projectId, "suggest-tests", payload, csrfToken);
 }
 
-export async function reviewDiffWorkflowApi(
+export function reviewDiffWorkflowApi(
     workspaceId: string,
     projectId: string,
     payload: ReviewDiffRequest,
     csrfToken?: string,
 ): Promise<WorkflowResultResponse> {
-    return postWorkflowApi(
-        workspaceId,
-        projectId,
-        "review-diff",
-        payload,
-        csrfToken,
-    );
+    return postWorkflow(workspaceId, projectId, "review-diff", payload, csrfToken);
 }

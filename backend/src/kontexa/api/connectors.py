@@ -1,5 +1,6 @@
 """FastAPI route handlers for external service connectors, OAuth web flows, and repo attachment."""
 
+import json
 import uuid
 from typing import Annotated
 
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Requ
 from kontexa.api.deps import (
     get_connector_service,
     get_current_user,
+    get_repository_sync_service,
     require_csrf,
 )
 from kontexa.connectors.base import ConnectorType, default_registry
@@ -22,6 +24,7 @@ from kontexa.schemas.connectors import (
     OAuthInitResponse,
 )
 from kontexa.services.connectors import ConnectorService
+from kontexa.services.sync import RepositorySyncService
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/connectors",
@@ -168,8 +171,10 @@ webhook_router = APIRouter(
 )
 async def receive_github_webhook(
     request: Request,
+    sync_service: Annotated[RepositorySyncService, Depends(get_repository_sync_service)],
     x_hub_signature_256: Annotated[str | None, Header()] = None,
-) -> dict[str, str]:
+    x_github_event: Annotated[str | None, Header()] = None,
+) -> dict[str, str | int]:
     """Receive and validate HMAC SHA-256 signed GitHub webhooks."""
     body = await request.body()
     connector = default_registry.get(ConnectorType.GITHUB)
@@ -181,4 +186,13 @@ async def receive_github_webhook(
             detail="Invalid or missing GitHub webhook signature.",
         )
 
-    return {"status": "accepted"}
+    queued = 0
+    if x_github_event == "push":
+        try:
+            event = json.loads(body)
+            repo_full_name = str(event["repository"]["full_name"])
+            ref = str(event["ref"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Malformed push payload.") from exc
+        queued = await sync_service.enqueue_for_push(repo_full_name, ref)
+    return {"status": "accepted", "queued": queued}

@@ -23,22 +23,22 @@ export function PageHeader({
     actions,
 }: PageHeaderProps) {
     return (
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-800/80">
             <div className="space-y-1">
                 {breadcrumbs && breadcrumbs.length > 0 && (
-                    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-400">
+                    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-zinc-400">
                         {breadcrumbs.map((crumb, idx) => (
                             <React.Fragment key={idx}>
                                 {idx > 0 && <span aria-hidden="true">/</span>}
                                 {crumb.href ? (
                                     <Link
                                         href={crumb.href}
-                                        className="hover:text-slate-200 transition-colors"
+                                        className="hover:text-zinc-200 transition-colors"
                                     >
                                         {crumb.label}
                                     </Link>
                                 ) : (
-                                    <span className="text-slate-300 font-medium">{crumb.label}</span>
+                                    <span className="text-zinc-300 font-medium">{crumb.label}</span>
                                 )}
                             </React.Fragment>
                         ))}
@@ -48,7 +48,7 @@ export function PageHeader({
                     {title}
                 </h1>
                 {description && (
-                    <p className="text-sm text-slate-400 max-w-2xl">{description}</p>
+                    <p className="text-sm text-zinc-400 max-w-2xl">{description}</p>
                 )}
             </div>
             {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}

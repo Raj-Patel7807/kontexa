@@ -209,6 +209,9 @@ async def stream_message(
     - `event: error` if a provider error occurs
     - `event: done` upon terminal completion
     """
+    await conv_service.authorize_stream(
+        workspace_id=workspace_id, conversation_id=conversation_id, user_id=user.id
+    )
     event_generator = conv_service.stream_message(
         workspace_id=workspace_id,
         conversation_id=conversation_id,

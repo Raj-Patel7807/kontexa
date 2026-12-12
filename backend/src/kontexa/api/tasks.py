@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path
 from kontexa.api.deps import (
     get_agent_task_service,
     get_current_user,
+    require_csrf,
     require_workspace_membership,
 )
 from kontexa.database.models.users import User
@@ -27,6 +28,7 @@ router = APIRouter(
 
 @router.post(
     "/plan",
+    dependencies=[Depends(require_csrf)],
     response_model=AgentTaskResponse,
     summary="Plan Development Task",
     description="Formulate a structured step-by-step development plan with immutable plan hash.",
@@ -48,6 +50,7 @@ async def plan_task(
 
 @router.post(
     "/{task_id}/approve",
+    dependencies=[Depends(require_csrf)],
     response_model=AgentTaskResponse,
     summary="Approve and Execute Task",
     description="Approve plan hash and dispatch execution inside isolated sandbox.",

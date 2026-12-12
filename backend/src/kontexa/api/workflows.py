@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path
 from kontexa.api.deps import (
     get_current_user,
     get_developer_workflow_service,
+    require_csrf,
     require_workspace_membership,
 )
 from kontexa.database.models.users import User
@@ -30,6 +31,7 @@ router = APIRouter(
 
 @router.post(
     "/explain-code",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowResultResponse,
     summary="Explain Selected Code",
     description="Analyze selected code, identify dependencies, and cite repository context.",
@@ -51,6 +53,7 @@ async def explain_code(
 
 @router.post(
     "/explain-architecture",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowResultResponse,
     summary="Explain Architecture",
     description="Explain a subsystem or layer, citing component boundaries and patterns.",
@@ -72,6 +75,7 @@ async def explain_architecture(
 
 @router.post(
     "/investigate-bug",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowResultResponse,
     summary="Investigate Bug",
     description=(
@@ -96,6 +100,7 @@ async def investigate_bug(
 
 @router.post(
     "/suggest-tests",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowResultResponse,
     summary="Suggest Tests",
     description="Recommend unit, integration, and edge-case test strategies.",
@@ -117,6 +122,7 @@ async def suggest_tests(
 
 @router.post(
     "/review-diff",
+    dependencies=[Depends(require_csrf)],
     response_model=WorkflowResultResponse,
     summary="Review Diff",
     description=(

@@ -1,6 +1,8 @@
 /**
- * Client API utilities for connectors, OAuth integration, and repository linking.
+ * Connector (GitHub, Linear) OAuth and repository linking API client.
  */
+
+import { api, seg } from "./api";
 
 export interface ConnectorSummary {
     provider: string;
@@ -44,177 +46,80 @@ export interface ConnectedRepository {
     default_branch: string;
     clone_url: string | null;
     status: string;
+    last_synced_at: string | null;
     created_at: string;
 }
 
-const API_PREFIX = "/api/v1";
-
-/**
- * List all available connector providers for a workspace.
- */
-export async function listConnectorsApi(
-    workspaceId: string,
-): Promise<ConnectorSummary[]> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/connectors`,
-        {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        throw new Error("Failed to list connectors.");
-    }
-    return res.json();
+function connPath(workspaceId: string, suffix = ""): string {
+    return `/workspaces/${seg(workspaceId)}/connectors${suffix}`;
 }
 
-/**
- * Initiate OAuth flow for a connector.
- */
-export async function initConnectorOAuthApi(
+export function listConnectorsApi(workspaceId: string): Promise<ConnectorSummary[]> {
+    return api(connPath(workspaceId), { errorMessage: "Failed to load connections." });
+}
+
+export function initConnectorOAuthApi(
     workspaceId: string,
     provider: string,
-    csrfToken: string,
+    csrfToken?: string,
 ): Promise<OAuthInitResponse> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}/oauth/init`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to initialize OAuth.",
-        );
-    }
-    return res.json();
+    return api(connPath(workspaceId, `/${seg(provider)}/oauth/init`), {
+        method: "POST",
+        csrf: csrfToken,
+        errorMessage: "Failed to start the connection.",
+    });
 }
 
-/**
- * Disconnect an active integration.
- */
-export async function disconnectConnectorApi(
+export function disconnectConnectorApi(
     workspaceId: string,
     provider: string,
-    csrfToken: string,
+    csrfToken?: string,
 ): Promise<void> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}`,
-        {
-            method: "DELETE",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to disconnect connector.",
-        );
-    }
+    return api(connPath(workspaceId, `/${seg(provider)}`), {
+        method: "DELETE",
+        csrf: csrfToken,
+        errorMessage: "Failed to disconnect.",
+    });
 }
 
-/**
- * List remote repositories accessible through the connector.
- */
-export async function listRemoteRepositoriesApi(
+export function listRemoteRepositoriesApi(
     workspaceId: string,
     provider: string,
 ): Promise<DiscoveredRepository[]> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}/repositories`,
-        {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to fetch remote repositories.",
-        );
-    }
-    return res.json();
+    return api(connPath(workspaceId, `/${seg(provider)}/repositories`), {
+        errorMessage: "Failed to load repositories from the provider.",
+    });
 }
 
-/**
- * Link selected repositories to a project.
- */
-export async function linkRepositoriesApi(
+export function linkRepositoriesApi(
     workspaceId: string,
     provider: string,
     projectId: string,
     repositories: DiscoveredRepository[],
-    csrfToken: string,
+    csrfToken?: string,
 ): Promise<ConnectedRepository[]> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}/repositories/link`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-            body: JSON.stringify({
-                project_id: projectId,
-                repositories,
-            }),
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to link repositories.",
-        );
-    }
-    return res.json();
+    return api(connPath(workspaceId, `/${seg(provider)}/repositories/link`), {
+        method: "POST",
+        body: { project_id: projectId, repositories },
+        csrf: csrfToken,
+        errorMessage: "Failed to link repositories.",
+    });
 }
 
-/**
- * Complete connector OAuth callback by exchanging authorization code on the backend.
- */
-export async function completeConnectorOAuthApi(
-  workspaceId: string,
-  provider: string,
-  code: string,
-  state: string,
-  csrfToken: string
+/** sessionStorage key holding the workspace a connector OAuth flow was started from. */
+export const CONNECTOR_WORKSPACE_KEY = "kontexa_connector_ws";
+
+export function completeConnectorOAuthApi(
+    workspaceId: string,
+    provider: string,
+    code: string,
+    state: string,
+    csrfToken?: string,
 ): Promise<{ status: string }> {
-  const res = await fetch(
-    `${API_PREFIX}/workspaces/${workspaceId}/connectors/${provider}/oauth/callback`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": csrfToken,
-      },
-      credentials: "include",
-      body: JSON.stringify({ code, state }),
-    }
-  );
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.detail?.message || data.detail || "Failed to complete connector OAuth.");
-  }
-  return res.json();
+    return api(connPath(workspaceId, `/${seg(provider)}/oauth/callback`), {
+        method: "POST",
+        body: { code, state },
+        csrf: csrfToken,
+        errorMessage: "Failed to complete the connection.",
+    });
 }

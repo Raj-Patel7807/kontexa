@@ -7,9 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from kontexa.ai.gateway import AIGateway
-from kontexa.ai.providers.mock import MockAIProvider
-from kontexa.core.config import Settings
-from kontexa.core.exceptions import PermissionDeniedError
+from kontexa.core.exceptions import PermissionDeniedError, ResourceNotFoundError
+from kontexa.database.models.tools import AgentRun
 from kontexa.database.models.users import User
 from kontexa.sandbox.runner import IsolatedWorkspaceSandbox
 from kontexa.schemas.code import CodeSearchResponse
@@ -18,7 +17,6 @@ from kontexa.schemas.tasks import (
     AgentTaskCreateRequest,
     TaskStatus,
 )
-from kontexa.schemas.tools import ApprovalResponse, ApprovalStatus
 from kontexa.services.code import CodeSearchService
 from kontexa.services.tasks import AgentTaskExecutionService
 from kontexa.services.tools import ToolExecutionService
@@ -52,156 +50,167 @@ class TestIsolatedWorkspaceSandbox:
             with pytest.raises(PermissionDeniedError, match="restricted pattern"):
                 sandbox.write_file("id_rsa", "PRIVATE KEY")
 
-    @pytest.mark.asyncio
-    async def test_dangerous_shell_command_blocked(self) -> None:
-        task_id = uuid.uuid4()
-        sandbox = IsolatedWorkspaceSandbox(task_id=task_id)
+    async def test_sibling_directory_prefix_is_not_inside_root(self) -> None:
+        """Regression: a startswith() check accepted '<root>-evil/...' as inside the root."""
+        sandbox = IsolatedWorkspaceSandbox(task_id=uuid.uuid4())
+        async with sandbox.create_isolated_environment() as root:
+            with pytest.raises(PermissionDeniedError, match="Path traversal"):
+                sandbox.write_file(f"../{root.name}-evil/x.py", "x = 1")
 
+    async def test_syntax_checks_parse_without_executing(self, tmp_path: object) -> None:
+        sandbox = IsolatedWorkspaceSandbox(task_id=uuid.uuid4())
         async with sandbox.create_isolated_environment():
-            outcome = await sandbox.execute_test_command("sudo rm -rf /")
-            assert outcome.passed is False
-            assert outcome.exit_code == 126
-            assert "Security Policy Violation" in outcome.stderr
+            # Would create a file if executed; parsing must not run it.
+            sandbox.write_file("ok.py", "open('EXECUTED', 'w')\n")
+            sandbox.write_file("bad.py", "def broken(:\n")
+            sandbox.write_file("bad.json", "{not json}")
+            sandbox.write_file("notes.md", "# anything")
+
+            ok = sandbox.check_syntax("ok.py")
+            assert ok.passed and ok.command == "python-syntax ok.py"
+            assert not (sandbox._workspace_root / "EXECUTED").exists()  # type: ignore[operator]
+            bad = sandbox.check_syntax("bad.py")
+            assert not bad.passed and bad.exit_code == 1 and "line 1" in bad.stderr
+            assert not sandbox.check_syntax("bad.json").passed
+            assert sandbox.check_syntax("notes.md").command.startswith("not-checked")
+
+
+class _Store:
+    """In-memory stand-in for the AgentRun table used by the service."""
+
+    def __init__(self) -> None:
+        self.rows: dict[uuid.UUID, AgentRun] = {}
+
+    def session(self) -> AsyncMock:
+        session = AsyncMock()
+        session.add = MagicMock(side_effect=self._add)
+        session.get = AsyncMock(side_effect=lambda model, key: self.rows.get(key))
+        empty = MagicMock()
+        empty.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=empty)
+        return session
+
+    def _add(self, obj: object) -> None:
+        if isinstance(obj, AgentRun):
+            self.rows[obj.id] = obj
+
+
+def _reply(payload: object) -> MagicMock:
+    return MagicMock(content=json.dumps(payload))
+
+
+PLAN = {
+    "steps": [
+        {
+            "step_number": 1,
+            "title": "Add helper function",
+            "description": "Implement feature",
+            "target_files": ["src/feature.py"],
+            "risk_level": "low",
+        }
+    ],
+    "proposed_files_to_modify": ["src/feature.py"],
+    "test_command": "pytest tests/",
+    "safety_notes": "Review before PR.",
+}
 
 
 class TestAgentTaskExecutionService:
-    """Test full planning, approval hash verification, and isolated execution."""
+    """Planning, plan-hash approval, persistence and patch generation."""
 
     @pytest.fixture
-    def mock_db_session(self) -> AsyncMock:
-        session = AsyncMock()
-        session.add = MagicMock()
-        session.commit = AsyncMock()
-        session.refresh = AsyncMock()
-        return session
+    def user(self) -> User:
+        return User(id=uuid.uuid4(), email="dev@example.com", name="Dev", is_active=True)
 
-    @pytest.fixture
-    def mock_ws_service(self) -> AsyncMock:
-        service = AsyncMock(spec=WorkspaceService)
-        service.require_workspace_access = AsyncMock(return_value="admin")
-        return service
-
-    @pytest.fixture
-    def mock_code_service(self) -> AsyncMock:
-        service = AsyncMock(spec=CodeSearchService)
-        service.search_code = AsyncMock(
+    def _service(self, store: _Store, replies: list[object]) -> AgentTaskExecutionService:
+        ws_service = AsyncMock(spec=WorkspaceService)
+        ws_service.require_workspace_access = AsyncMock(return_value="admin")
+        code_service = AsyncMock(spec=CodeSearchService)
+        code_service.search_code = AsyncMock(
             return_value=CodeSearchResponse(query="task", citations=[], total_hits=0)
         )
-        return service
-
-    @pytest.fixture
-    def mock_tool_service(self) -> AsyncMock:
-        service = AsyncMock(spec=ToolExecutionService)
-        service.request_approval = AsyncMock(
-            return_value=ApprovalResponse(
-                id=uuid.uuid4(),
-                workspace_id=uuid.uuid4(),
-                project_id=uuid.uuid4(),
-                tool_name="agent_development_task",
-                action_summary="Execute task",
-                action_payload={},
-                plan_hash="mock-hash",
-                status=ApprovalStatus.APPROVED,
-                expires_at=pytest.importorskip("datetime").datetime.now(
-                    pytest.importorskip("datetime").UTC
-                ),
-                created_at=pytest.importorskip("datetime").datetime.now(
-                    pytest.importorskip("datetime").UTC
-                ),
-                is_expired=False,
-            )
-        )
-        return service
-
-    @pytest.fixture
-    def ai_gateway(self) -> AIGateway:
-        settings = Settings()
-        gateway = AIGateway(settings=settings)
-        mock_provider = MockAIProvider()
-        mock_plan = {
-            "steps": [
-                {
-                    "step_number": 1,
-                    "title": "Add helper function",
-                    "description": "Implement feature",
-                    "target_files": ["src/feature.py"],
-                    "risk_level": "low",
-                }
-            ],
-            "proposed_files_to_modify": ["src/feature.py"],
-            "test_command": "pytest tests/",
-            "safety_notes": "Isolated execution enforced.",
-        }
-        mock_provider.set_canned_response(json.dumps(mock_plan))
-        gateway._providers["mock"] = mock_provider
-        gateway._default_provider_name = "mock"
-        return gateway
-
-    @pytest.mark.asyncio
-    async def test_task_planning_and_approval_binding(
-        self,
-        mock_db_session: AsyncMock,
-        mock_ws_service: AsyncMock,
-        mock_code_service: AsyncMock,
-        mock_tool_service: AsyncMock,
-        ai_gateway: AIGateway,
-    ) -> None:
-        service = AgentTaskExecutionService(
-            db=mock_db_session,
-            ws_service=mock_ws_service,
-            code_service=mock_code_service,
-            tool_service=mock_tool_service,
-            ai_gateway=ai_gateway,
+        tool_service = AsyncMock(spec=ToolExecutionService)
+        tool_service.request_approval = AsyncMock(return_value=MagicMock(id=uuid.uuid4()))
+        gateway = MagicMock(spec=AIGateway)
+        gateway.generate_chat = AsyncMock(side_effect=[_reply(r) for r in replies])
+        return AgentTaskExecutionService(
+            db=store.session(),
+            ws_service=ws_service,
+            code_service=code_service,
+            tool_service=tool_service,
+            ai_gateway=gateway,
         )
 
-        ws_id = uuid.uuid4()
-        prj_id = uuid.uuid4()
-        user = User(
-            id=uuid.uuid4(),
-            email="developer@kontexa.ai",
-            name="Developer",
-            is_active=True,
+    async def _plan(self, service: AgentTaskExecutionService, user: User) -> tuple:
+        ws_id, prj_id = uuid.uuid4(), uuid.uuid4()
+        task = await service.plan_task(
+            ws_id,
+            prj_id,
+            user,
+            AgentTaskCreateRequest(task_goal="Add a rate limit helper", test_command="pytest"),
         )
+        return ws_id, prj_id, task
 
-        # 1. Plan task
-        plan_req = AgentTaskCreateRequest(
-            task_goal="Implement rate limiting helper",
-            relevant_files=["src/feature.py"],
-            test_command="pytest tests/",
-        )
+    async def test_plan_is_persisted_and_hash_bound(self, user: User) -> None:
+        store = _Store()
+        service = self._service(store, [PLAN])
+        ws_id, prj_id, task = await self._plan(service, user)
 
-        task_res = await service.plan_task(ws_id, prj_id, user, plan_req)
+        assert task.status == TaskStatus.PLANNED
+        assert len(task.plan.plan_hash) == 64
+        assert store.rows[task.id].inputs["kind"] == "agent_task"
 
-        assert task_res.status == TaskStatus.PLANNED
-        assert len(task_res.plan.steps) == 1
-        assert task_res.plan.plan_hash is not None
-        assert len(task_res.plan.plan_hash) == 64
+        # A fresh service instance (e.g. after a restart) still finds the task.
+        reloaded = await self._service(store, []).get_task(ws_id, prj_id, task.id, user)
+        assert reloaded.plan.plan_hash == task.plan.plan_hash
 
-        # 2. Approve with altered plan hash -> MUST BE REJECTED
         with pytest.raises(PermissionDeniedError, match="Plan hash mismatch"):
             await service.approve_and_execute_task(
-                workspace_id=ws_id,
-                project_id=prj_id,
-                task_id=task_res.id,
-                user=user,
-                approval_req=AgentTaskApproveRequest(
-                    plan_hash="invalid-tampered-hash-0000000000000000000000000000000000000000",
-                ),
+                ws_id, prj_id, task.id, user, AgentTaskApproveRequest(plan_hash="0" * 64)
             )
 
-        # 3. Approve with exact computed plan hash -> MUST EXECUTE
-        exec_res = await service.approve_and_execute_task(
-            workspace_id=ws_id,
-            project_id=prj_id,
-            task_id=task_res.id,
-            user=user,
-            approval_req=AgentTaskApproveRequest(
-                plan_hash=task_res.plan.plan_hash,
-            ),
+    async def test_task_is_invisible_to_other_workspaces(self, user: User) -> None:
+        store = _Store()
+        service = self._service(store, [PLAN])
+        _, prj_id, task = await self._plan(service, user)
+        with pytest.raises(ResourceNotFoundError):
+            await service.get_task(uuid.uuid4(), prj_id, task.id, user)
+
+    async def test_approved_task_produces_checked_patch_after_repair(self, user: User) -> None:
+        store = _Store()
+        broken = {"files": [{"path": "src/feature.py", "content": "def limit(:\n"}]}
+        fixed = {"files": [{"path": "src/feature.py", "content": "def limit():\n    return 1\n"}]}
+        service = self._service(store, [PLAN, broken, fixed])
+        ws_id, prj_id, task = await self._plan(service, user)
+
+        res = await service.approve_and_execute_task(
+            ws_id, prj_id, task.id, user, AgentTaskApproveRequest(plan_hash=task.plan.plan_hash)
         )
 
-        assert exec_res.status == TaskStatus.COMPLETED
-        assert exec_res.independent_verification_passed is True
-        assert len(exec_res.patches) == 1
-        assert exec_res.patches[0].file_path == "src/feature.py"
-        assert exec_res.is_ready_for_pr is True
+        assert res.status == TaskStatus.COMPLETED
+        assert res.repair_attempts_used == 1
+        assert [t.passed for t in res.test_runs] == [False, True]
+        assert res.patches[0].file_path == "src/feature.py"
+        assert "+def limit():" in res.patches[0].patch_diff
+        assert res.patches[0].new_content == "def limit():\n    return 1\n"
+        assert "was not run" in (res.summary or "")
+        assert res.is_ready_for_pr is True
+
+        with pytest.raises(PermissionDeniedError, match="already approved"):
+            await service.approve_and_execute_task(
+                ws_id, prj_id, task.id, user, AgentTaskApproveRequest(plan_hash=task.plan.plan_hash)
+            )
+
+    async def test_unplanned_file_or_bad_output_fails_closed(self, user: User) -> None:
+        store = _Store()
+        sneaky = {"files": [{"path": ".github/workflows/ci.yml", "content": "pwned"}]}
+        service = self._service(store, [PLAN, sneaky])
+        ws_id, prj_id, task = await self._plan(service, user)
+
+        res = await service.approve_and_execute_task(
+            ws_id, prj_id, task.id, user, AgentTaskApproveRequest(plan_hash=task.plan.plan_hash)
+        )
+        assert res.status == TaskStatus.FAILED
+        assert res.patches == []
+        assert res.is_ready_for_pr is False
+        assert "unplanned files" in (res.summary or "")

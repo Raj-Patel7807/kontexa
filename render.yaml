@@ -6,7 +6,7 @@ services:
       dockerContext: .
       plan: starter
       healthCheckPath: /ready
-      preDeployCommand: uv run alembic upgrade head
+      preDeployCommand: alembic upgrade head
       envVars:
           - key: APP_ENV
             value: production
@@ -16,6 +16,8 @@ services:
             value: require
           - key: DATABASE_URL
             sync: false
+          - key: DATABASE_CA_CERT
+            sync: false
           - key: REDIS_URL
             sync: false
           - key: CSRF_SECRET
@@ -24,9 +26,20 @@ services:
             sync: false
           - key: CORS_ORIGINS
             sync: false
+          # OAuth: when a client id is set, its redirect URI must be the public https frontend.
+          - key: GOOGLE_CLIENT_ID
+            sync: false
+          - key: GOOGLE_CLIENT_SECRET
+            sync: false
+          - key: GOOGLE_REDIRECT_URI
+            sync: false
           - key: GITHUB_CLIENT_ID
             sync: false
           - key: GITHUB_CLIENT_SECRET
+            sync: false
+          - key: GITHUB_LOGIN_REDIRECT_URI
+            sync: false
+          - key: GITHUB_REDIRECT_URI
             sync: false
           - key: GITHUB_WEBHOOK_SECRET
             sync: false
@@ -34,7 +47,16 @@ services:
             sync: false
           - key: LINEAR_CLIENT_SECRET
             sync: false
+          - key: LINEAR_REDIRECT_URI
+            sync: false
+          # Trusted proxy addresses for client IPs (rate limits); never "*" on a public port.
+          - key: FORWARDED_ALLOW_IPS
+            sync: false
           - key: LINEAR_WEBHOOK_SECRET
+            sync: false
+          - key: AI_DEFAULT_PROVIDER
+            value: gemini
+          - key: GEMINI_API_KEY
             sync: false
 
     - type: worker
@@ -42,7 +64,7 @@ services:
       runtime: docker
       dockerfilePath: ./infrastructure/docker/backend.Dockerfile
       dockerContext: .
-      dockerCommand: uv run python -m kontexa.worker.main
+      dockerCommand: python -m kontexa.worker.main
       plan: starter
       envVars:
           - key: APP_ENV
@@ -56,4 +78,17 @@ services:
           - key: REDIS_URL
             sync: false
           - key: CONNECTOR_ENCRYPTION_KEY
+            sync: false
+          # The worker loads the same validated settings as the API.
+          - key: CSRF_SECRET
+            sync: false
+          - key: GITHUB_WEBHOOK_SECRET
+            sync: false
+          - key: CORS_ORIGINS
+            sync: false
+          - key: DATABASE_CA_CERT
+            sync: false
+          - key: AI_DEFAULT_PROVIDER
+            value: gemini
+          - key: GEMINI_API_KEY
             sync: false

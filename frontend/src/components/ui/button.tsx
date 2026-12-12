@@ -20,23 +20,23 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref,
     ) => {
         const baseStyles =
-            "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:opacity-50 disabled:pointer-events-none select-none";
+            "inline-flex items-center justify-center font-medium rounded-lg transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 disabled:opacity-50 disabled:pointer-events-none select-none";
 
         const variantStyles = {
             primary:
-                "bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white shadow-sm focus-visible:ring-indigo-500",
+                "bg-gradient-to-b from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_1px_2px_rgb(0_0_0/0.4)] hover:shadow-glow focus-visible:ring-indigo-500",
             secondary:
-                "bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-100 border border-slate-700 focus-visible:ring-slate-400",
+                "bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-100 border border-white/[0.08] shadow-card focus-visible:ring-zinc-400",
             outline:
-                "border border-slate-700 hover:border-slate-600 hover:bg-slate-800/60 text-slate-200 focus-visible:ring-slate-400",
+                "border border-white/10 hover:border-white/20 hover:bg-white/[0.04] text-zinc-200 focus-visible:ring-zinc-400",
             danger: "bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white shadow-sm focus-visible:ring-rose-500",
-            ghost: "hover:bg-slate-800/60 text-slate-300 hover:text-white focus-visible:ring-slate-400",
+            ghost: "hover:bg-zinc-800/60 text-zinc-300 hover:text-white focus-visible:ring-zinc-400",
         };
 
         const sizeStyles = {
-            sm: "px-2.5 py-1 text-xs gap-1.5",
-            md: "px-3.5 py-2 text-sm gap-2",
-            lg: "px-5 py-2.5 text-base gap-2.5",
+            sm: "h-8 px-3 text-xs gap-1.5",
+            md: "h-9 px-3.5 text-sm gap-2",
+            lg: "h-11 px-5 text-[15px] gap-2.5",
         };
 
         return (

@@ -11,6 +11,7 @@ from kontexa.api.deps import (
     require_csrf,
 )
 from kontexa.database.models.users import User
+from kontexa.schemas.connectors import ConnectedRepositoryResponse
 from kontexa.schemas.sync import RepositorySyncTriggerRequest, SyncJobResponse
 from kontexa.services.sync import RepositorySyncService
 
@@ -20,12 +21,30 @@ router = APIRouter(
 )
 
 
+@router.get(
+    "",
+    response_model=list[ConnectedRepositoryResponse],
+    summary="List repositories linked to the project with their sync status",
+)
+async def list_project_repositories(
+    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
+    project_id: Annotated[uuid.UUID, Path(description="Target project identifier")],
+    user: Annotated[User, Depends(get_current_user)],
+    sync_service: Annotated[RepositorySyncService, Depends(get_repository_sync_service)],
+) -> list[ConnectedRepositoryResponse]:
+    """Return linked repositories, including status and last successful sync time."""
+    repos = await sync_service.list_project_repositories(
+        workspace_id=workspace_id, project_id=project_id, user_id=user.id
+    )
+    return [ConnectedRepositoryResponse.model_validate(r) for r in repos]
+
+
 @router.post(
     "/{repository_id}/sync",
     response_model=SyncJobResponse,
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_202_ACCEPTED,
     dependencies=[Depends(require_csrf)],
-    summary="Trigger repository indexing or incremental sync",
+    summary="Queue repository indexing or incremental sync for the worker",
 )
 async def trigger_repository_sync(
     workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
@@ -35,7 +54,7 @@ async def trigger_repository_sync(
     user: Annotated[User, Depends(get_current_user)],
     sync_service: Annotated[RepositorySyncService, Depends(get_repository_sync_service)],
 ) -> SyncJobResponse:
-    """Execute repository indexing, incremental diffing, and code chunk vectorization."""
+    """Queue a sync job; the worker indexes the repository and the job status shows progress."""
     return await sync_service.sync_repository(
         workspace_id=workspace_id,
         project_id=project_id,

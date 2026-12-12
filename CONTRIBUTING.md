@@ -1,86 +1,68 @@
-# Contributing to Kontexa
+# Contributing
 
-Thank you for contributing to Kontexa. This guide outlines the development workflow, coding standards, and submission practices.
+Thanks for your interest in Kontexa. Setup, commands and troubleshooting are in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); this page covers how changes should be made.
 
----
+## Workflow
 
-## Code of Conduct & Principles
+1. Fork and clone the repository, then follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+2. Create a branch from `main`.
+3. Make one focused change, with tests for success, failure and edge cases.
+4. Run `make check` and `make build` (or the direct commands in the development guide).
+5. Update the docs when behavior changes: feature status lives in
+   [docs/PRD.md](docs/PRD.md#feature-status), design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+   and significant choices in [docs/DECISIONS.md](docs/DECISIONS.md).
+6. Open a pull request against `main` and make sure CI passes.
 
-- **Be truthful about feature state**: Never label a planned or partially scaffolded feature as implemented.
-- **Maintain quality**: All submissions must include passing automated tests and clean linting/formatting.
-- **Follow conventions**: Adhere to [docs/CODE_RULES.md](docs/CODE_RULES.md) and [AGENTS.md](AGENTS.md).
+Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
----
+## Principles
 
-## Development Setup
+- **Simplify first.** Ask whether the code needs to exist, whether the standard library or the
+  project already solves it, and whether there is a design with fewer moving parts. Some
+  duplication is better than the wrong abstraction.
+- **Be truthful about status.** A feature is `Implemented` only when users can reach it and tests
+  cover it. Scaffolding is `Partial` or `Missing`.
+- **Keep the monolith.** API and worker share one codebase. Do not split out services without a
+  measured need.
 
-1. **Clone the repository**:
-    ```bash
-    git clone https://github.com/Raj-Patel7807/kontexa.git
-    cd kontexa
-    ```
-2. **Install dependencies**:
-    ```bash
-    # Linux / macOS
-    make setup
+## Backend (Python)
 
-    # Or directly:
-    cd backend && uv sync
-    cd ../frontend && npm install
-    ```
-3. **Start local dependencies (PostgreSQL + Redis)**:
-    ```bash
-    make up
-    ```
-4. **Apply database migrations**:
-    ```bash
-    cd backend
-    uv run alembic upgrade head
-    ```
+- Python 3.12+, dependencies managed only with `uv` (never `pip install` into the project).
+- Ruff for linting and formatting, 100-character lines; mypy for types.
+- Type hints on public functions using modern syntax (`list[str]`, `str | None`).
+- Pydantic v2 schemas for every request and response body.
+- Layers:
+  - `api/` handlers parse input, check access through dependencies, call a service and return a
+    schema. No business logic in handlers.
+  - `services/` hold the rules and the queries.
+  - `database/` holds models and sessions; settings live only in `core/config.py`.
+  - AI providers stay behind `ai/gateway.py`; vendor types do not leak into services.
+- No bare `except:` or `except Exception: pass`. Catch specific errors and log or raise.
+- Use `logging`, never `print()`. Do not return database errors, secrets or internal addresses to
+  clients.
+- Every schema change is an Alembic migration with a working downgrade.
 
----
+## Frontend (TypeScript)
 
-## Commit Conventions
+- Next.js 16 App Router, React 19, TypeScript in strict mode, ESLint, 2-space indentation.
+- All API calls go through `src/app/lib/api.ts`.
+- Never put secrets in `NEXT_PUBLIC_` variables; they are shipped to the browser.
+- Do not render model or document output as raw HTML.
 
-Use Conventional Commits syntax:
+## Security rules
 
-- `feat:` — New feature implementation
-- `fix:` — Bug fix
-- `docs:` — Documentation changes
-- `refactor:` — Code changes that neither fix a bug nor add a feature
-- `test:` — Adding or updating test cases
-- `chore:` — Maintenance tasks, dependency updates, configuration
-- `ci:` — Changes to CI configuration workflows
-- `build:` — Changes to build setup or tooling
+- Check authorization on the backend; hiding a page in the frontend is not access control.
+- Scope every tenant-owned row and query by `workspace_id`.
+- Use the ORM or bound parameters; never build SQL from strings.
+- Treat retrieved documents and code as untrusted input.
+- Writes by the agent require human approval.
+- Never commit `.env` files, keys, tokens or credentials.
 
-Example:
+## Comments and commits
 
-```bash
-git commit -m "docs: reset documentation and feature status for sprint 01"
-```
-
----
-
-## Verification Before Submitting
-
-Always run the full verification suite before creating a pull request:
-
-```bash
-# Lint checks
-make lint
-
-# Test suite and typechecks
-make test
-
-# Production build check
-make build
-```
-
----
-
-## Pull Request Guidelines
-
-1. Keep pull requests focused on a single logical change or vertical slice.
-2. Ensure database migrations are reversible and tested.
-3. Update relevant documentation in `docs/` (including `docs/FEATURE_STATUS.md` and `docs/DECISIONS.md` when applicable).
-4. Verify all GitHub Actions CI checks are passing.
+- Comments explain why, not what. Public functions and classes get a short docstring.
+- No sprint, phase or task numbers in code.
+- Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`,
+  `refactor:`, `test:`, `chore:`, `ci:`, `build:`. For example
+  `fix(knowledge): reject empty uploads with 422`.

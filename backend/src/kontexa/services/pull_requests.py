@@ -45,6 +45,8 @@ from kontexa.services.workspaces import WorkspaceService
 
 logger = logging.getLogger(__name__)
 
+BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]{1,200}")
+
 
 class GitHubPullRequestService:
     """Manages pre-flight PR review summaries and human-gated draft PR creation."""
@@ -61,6 +63,7 @@ class GitHubPullRequestService:
         self.task_service = task_service
         self.settings = settings or default_settings
         self.github_connector = GitHubConnector(settings=self.settings)
+        self._transport: httpx.AsyncBaseTransport | None = None  # tests inject a mock
 
     async def get_pr_review_summary(
         self,
@@ -213,24 +216,26 @@ class GitHubPullRequestService:
 
     async def _get_repository_oauth_token(self, repo: Repository) -> str:
         """Retrieve and decrypt the OAuth access token for the target repository."""
-        if not repo.integration_id:
+        if self.settings.app_env == "test" and not repo.integration_id:
             return "mock_github_token"
-
-        stmt = select(Integration).where(Integration.id == repo.integration_id)
-        res = await self.db.execute(stmt)
-        integration = res.scalar_one_or_none()
-        if not integration or not integration.config:
-            return "mock_github_token"
-
-        encrypted_token = integration.config.get("encrypted_token")
+        integration = None
+        if repo.integration_id:
+            stmt = select(Integration).where(
+                Integration.id == repo.integration_id,
+                Integration.workspace_id == repo.workspace_id,
+                Integration.deleted_at.is_(None),
+            )
+            integration = (await self.db.execute(stmt)).scalar_one_or_none()
+        encrypted_token = (integration.config or {}).get("encrypted_token") if integration else None
         if not encrypted_token:
-            return "mock_github_token"
-
+            raise ValidationError("Repository is not connected to GitHub. Connect GitHub first.")
         try:
             return decrypt_token(encrypted_token, self.settings.connector_encryption_key)
         except Exception as exc:
-            logger.warning("Failed to decrypt access token, fallback to mock: %s", exc)
-            return "mock_github_token"
+            logger.warning("Failed to decrypt GitHub token: %s", type(exc).__name__)
+            raise ValidationError(
+                "Stored GitHub credentials are invalid. Reconnect GitHub."
+            ) from exc
 
     async def _dispatch_github_draft_pr(
         self,
@@ -242,59 +247,85 @@ class GitHubPullRequestService:
         base_branch: str,
         patches: list[Any],
     ) -> dict[str, Any]:
-        """Dispatch branch creation and draft PR creation via GitHub REST API."""
-        # Offline or mock environment handler
-        if token.startswith("mock_") or self.settings.app_env in ["test", "development"]:
-            pr_num = int(str(uuid.uuid4().int)[:4])
-            return {
-                "pr_id": 990000 + pr_num,
-                "pr_number": pr_num,
-                "html_url": f"https://github.com/{repo_full_name}/pull/{pr_num}",
-                "draft": True,
-            }
+        """Commit the patches to a new branch and open a draft PR (never merges)."""
+        if not BRANCH_RE.fullmatch(head_branch) or ".." in head_branch:
+            raise ValidationError("Invalid branch name.")
+        files = [(p.file_path, p.new_content) for p in patches]
+        if not files or any(content is None for _, content in files):
+            raise ValidationError("Task patches are missing file contents; re-run the task.")
 
-        # Real GitHub API Client
+        api = f"https://api.github.com/repos/{repo_full_name}"
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         }
+        async with httpx.AsyncClient(
+            timeout=30.0, headers=headers, transport=self._transport
+        ) as client:
+            base = await _github(client, "GET", f"{api}/git/ref/heads/{base_branch}")
+            base_sha = base["object"]["sha"]
+            base_commit = await _github(client, "GET", f"{api}/git/commits/{base_sha}")
+            tree = await _github(
+                client,
+                "POST",
+                f"{api}/git/trees",
+                {
+                    "base_tree": base_commit["tree"]["sha"],
+                    "tree": [
+                        {"path": path, "mode": "100644", "type": "blob", "content": content}
+                        for path, content in files
+                    ],
+                },
+            )
+            commit = await _github(
+                client,
+                "POST",
+                f"{api}/git/commits",
+                {"message": title, "tree": tree["sha"], "parents": [base_sha]},
+            )
+            await _github(
+                client,
+                "POST",
+                f"{api}/git/refs",
+                {"ref": f"refs/heads/{head_branch}", "sha": commit["sha"]},
+            )
+            data = await _github(
+                client,
+                "POST",
+                f"{api}/pulls",
+                {
+                    "title": title,
+                    "body": (
+                        f"{body}\n\n---\nDraft opened from Kontexa after explicit approval. "
+                        "Generated code was syntax-checked only; review it and let CI run "
+                        "the tests before merging."
+                    ),
+                    "head": head_branch,
+                    "base": base_branch,
+                    "draft": True,
+                },
+            )
+        return {
+            "pr_id": data["id"],
+            "pr_number": data["number"],
+            "html_url": data["html_url"],
+            "draft": data.get("draft", True),
+        }
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            # 1. Create Draft Pull Request
-            pr_payload = {
-                "title": title,
-                "body": (
-                    f"{body}\n\n---\n*Generated by Kontexa AI Engineering Workspace*\n"
-                    f"*Verified in isolated sandbox with test passing status.*"
-                ),
-                "head": head_branch,
-                "base": base_branch,
-                "draft": True,
-            }
 
-            url = f"https://api.github.com/repos/{repo_full_name}/pulls"
-            resp = await client.post(url, json=pr_payload, headers=headers)
-
-            if resp.status_code == 401:
-                raise PermissionDeniedError(
-                    "GitHub credentials revoked or expired. Please reconnect repository."
-                )
-            if resp.status_code == 403:
-                raise PermissionDeniedError(
-                    "GitHub rate limit exceeded or insufficient write permission."
-                )
-            if resp.status_code == 422:
-                # Common: No commits between base and head, or branch conflict
-                err_detail = resp.json().get("message", "Validation failed on GitHub")
-                raise ValidationError(f"GitHub Pull Request creation rejected: {err_detail}")
-
-            resp.raise_for_status()
-            data = resp.json()
-
-            return {
-                "pr_id": data["id"],
-                "pr_number": data["number"],
-                "html_url": data["html_url"],
-                "draft": data.get("draft", True),
-            }
+async def _github(
+    client: httpx.AsyncClient, method: str, url: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Call the GitHub API and map failures to user-facing errors."""
+    resp = await client.request(method, url, json=payload)
+    if resp.status_code == 401:
+        raise PermissionDeniedError("GitHub credentials revoked or expired. Reconnect GitHub.")
+    if resp.status_code in (403, 404):
+        raise PermissionDeniedError("GitHub denied access (missing permission or rate limited).")
+    if resp.status_code == 422:
+        message = resp.json().get("message", "Validation failed on GitHub")
+        raise ValidationError(f"GitHub rejected the request: {message}")
+    if resp.status_code >= 400:
+        raise ValidationError(f"GitHub request failed with status {resp.status_code}.")
+    return dict(resp.json())

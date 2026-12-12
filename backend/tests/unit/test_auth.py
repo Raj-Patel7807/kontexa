@@ -265,6 +265,39 @@ async def test_login_fails_with_invalid_credentials(
 
 
 @pytest.mark.asyncio
+async def test_login_hides_unknown_and_deactivated_accounts(
+    auth_app: object, mock_db: InMemoryAuthDatabase
+) -> None:
+    """Unknown emails and deactivated accounts with a wrong password get the generic error."""
+    mock_db.add(
+        User(
+            id=uuid.uuid4(),
+            email="dora@example.com",
+            name="Dora",
+            password_hash=hash_password("RightPassword1!"),
+            is_active=False,
+        )
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]
+        unknown = await client.post(
+            "/api/v1/auth/login", json={"email": "nobody@example.com", "password": "Whatever1!"}
+        )
+        inactive_wrong = await client.post(
+            "/api/v1/auth/login", json={"email": "dora@example.com", "password": "Wrong1234!"}
+        )
+        inactive_right = await client.post(
+            "/api/v1/auth/login", json={"email": "dora@example.com", "password": "RightPassword1!"}
+        )
+
+    for response in (unknown, inactive_wrong):
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Invalid email or password."
+    assert inactive_right.status_code == 401
+    assert "deactivated" in inactive_right.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_me_endpoint_requires_authentication(auth_app: object) -> None:
     """Verify GET /api/v1/auth/me rejects unauthenticated requests with 401."""
     async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]
@@ -315,3 +348,31 @@ async def test_logout_revokes_session_and_clears_cookie(
         set_cookie = logout_res.headers.get("set-cookie")
         assert set_cookie is not None
         assert 'kontexa_test_session=""' in set_cookie or "Max-Age=0" in set_cookie
+
+
+@pytest.mark.asyncio
+async def test_bearer_header_does_not_skip_csrf_for_cookie_sessions(
+    auth_app: object, mock_db: InMemoryAuthDatabase
+) -> None:
+    """A junk Authorization header must not switch off CSRF when the cookie authenticates."""
+    mock_db.add(
+        User(
+            id=uuid.uuid4(),
+            email="erin@example.com",
+            name="Erin",
+            password_hash=hash_password("Password999!"),
+            is_active=True,
+        )
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": "erin@example.com", "password": "Password999!"}
+        )
+        assert login.status_code == 200
+        response = await client.post(
+            "/api/v1/auth/logout", headers={"Authorization": "Bearer not-a-session"}
+        )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "PERMISSION_DENIED"

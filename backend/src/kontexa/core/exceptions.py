@@ -78,6 +78,17 @@ class ConflictError(KontexaError):
         super().__init__(message, code=code, status_code=status.HTTP_409_CONFLICT)
 
 
+class ConnectorNotConfiguredError(KontexaError):
+    """Raised when an integration is used but its OAuth credentials are not configured."""
+
+    def __init__(self, provider: str) -> None:
+        super().__init__(
+            f"{provider} integration is not configured on this server.",
+            code="CONNECTOR_NOT_CONFIGURED",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
 # Aliases for backwards compatibility
 KontexaException = KontexaError
 ResourceNotFoundException = ResourceNotFoundError

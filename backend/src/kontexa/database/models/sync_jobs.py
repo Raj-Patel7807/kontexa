@@ -18,6 +18,7 @@ class SyncJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         Index("idx_sync_jobs_workspace", "workspace_id"),
         Index("idx_sync_jobs_status", "status"),
+        Index("idx_sync_jobs_claim", "status", "run_after", "created_at"),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(
@@ -42,6 +43,10 @@ class SyncJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         TIMESTAMP(timezone=True), nullable=True, default=None
     )
     ended_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True, default=None
+    )
+    # Earliest time a pending job may be claimed; set when a retry is backed off.
+    run_after: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
     )
     records_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

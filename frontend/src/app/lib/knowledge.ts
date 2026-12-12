@@ -1,8 +1,8 @@
 /**
- * Knowledge document and ingestion API client functions for Kontexa.
+ * Knowledge document and ingestion API client.
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { api, seg } from "./api";
 
 export interface DocumentItem {
     id: string;
@@ -38,149 +38,66 @@ export interface IngestionJobItem {
     created_at: string;
 }
 
-export async function listDocumentsApi(
-    workspaceId: string,
-    projectId: string,
-): Promise<DocumentItem[]> {
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects/${projectId}/documents`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch documents: ${res.status}`,
-        );
-    }
-    return res.json();
+function docsPath(workspaceId: string, projectId: string): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}/documents`;
 }
 
-export async function listDocumentChunksApi(
+export function listDocumentsApi(workspaceId: string, projectId: string): Promise<DocumentItem[]> {
+    return api(docsPath(workspaceId, projectId), { errorMessage: "Failed to load documents." });
+}
+
+export function listDocumentChunksApi(
     workspaceId: string,
     projectId: string,
     documentId: string,
 ): Promise<DocumentChunkItem[]> {
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects/${projectId}/documents/${documentId}/chunks`,
-        {
-            method: "GET",
-            credentials: "include",
-            headers: { Accept: "application/json" },
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to fetch chunks: ${res.status}`,
-        );
-    }
-    return res.json();
+    return api(`${docsPath(workspaceId, projectId)}/${seg(documentId)}/chunks`, {
+        errorMessage: "Failed to load document chunks.",
+    });
 }
 
-export async function uploadDocumentFileApi(
+export function uploadDocumentFileApi(
     workspaceId: string,
     projectId: string,
     file: File,
     title?: string,
     csrfToken?: string,
 ): Promise<IngestionJobItem> {
-    const formData = new FormData();
-    formData.append("file", file);
-    if (title) {
-        formData.append("title", title);
-    }
-
-    const headers: Record<string, string> = {
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects/${projectId}/documents/upload`,
-        {
-            method: "POST",
-            credentials: "include",
-            headers,
-            body: formData,
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.detail || `Upload failed: ${res.status}`);
-    }
-    return res.json();
+    const form = new FormData();
+    form.append("file", file);
+    if (title) form.append("title", title);
+    return api(`${docsPath(workspaceId, projectId)}/upload`, {
+        method: "POST",
+        form,
+        csrf: csrfToken,
+        errorMessage: "Upload failed.",
+    });
 }
 
-export async function createTextDocumentApi(
+export function createTextDocumentApi(
     workspaceId: string,
     projectId: string,
     title: string,
     content: string,
     csrfToken?: string,
 ): Promise<IngestionJobItem> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects/${projectId}/documents`,
-        {
-            method: "POST",
-            credentials: "include",
-            headers,
-            body: JSON.stringify({
-                title,
-                content,
-            }),
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to create document: ${res.status}`,
-        );
-    }
-    return res.json();
+    return api(docsPath(workspaceId, projectId), {
+        method: "POST",
+        body: { title, content },
+        csrf: csrfToken,
+        errorMessage: "Failed to create document.",
+    });
 }
 
-export async function deleteDocumentApi(
+export function deleteDocumentApi(
     workspaceId: string,
     projectId: string,
     documentId: string,
     csrfToken?: string,
 ): Promise<void> {
-    const headers: Record<string, string> = {};
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-    }
-
-    const res = await fetch(
-        `${API_BASE_URL}/api/v1/workspaces/${workspaceId}/projects/${projectId}/documents/${documentId}`,
-        {
-            method: "DELETE",
-            credentials: "include",
-            headers,
-        },
-    );
-
-    if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-            errorData.detail || `Failed to delete document: ${res.status}`,
-        );
-    }
+    return api(`${docsPath(workspaceId, projectId)}/${seg(documentId)}`, {
+        method: "DELETE",
+        csrf: csrfToken,
+        errorMessage: "Failed to delete document.",
+    });
 }

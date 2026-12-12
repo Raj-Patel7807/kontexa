@@ -1,6 +1,8 @@
 /**
- * Client API utilities for Sprint 21 GitHub Branch and Draft Pull Request Workflow.
+ * Draft pull request review and creation API client.
  */
+
+import { api, seg } from "./api";
 
 export interface DraftPRReviewSummary {
     task_id: string;
@@ -43,58 +45,32 @@ export interface DraftPRResponse {
     metadata: Record<string, unknown>;
 }
 
-const API_PREFIX = "/api/v1";
+function projPath(workspaceId: string, projectId: string, suffix: string): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}${suffix}`;
+}
 
-export async function getPRReviewSummaryApi(
+export function getPRReviewSummaryApi(
     workspaceId: string,
     projectId: string,
     taskId: string,
     repositoryId: string,
 ): Promise<DraftPRReviewSummary> {
-    const url = `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/pull-requests/review-summary?task_id=${taskId}&repository_id=${repositoryId}`;
-    const res = await fetch(url, {
-        method: "GET",
-        credentials: "include",
+    return api(projPath(workspaceId, projectId, "/pull-requests/review-summary"), {
+        query: { task_id: taskId, repository_id: repositoryId },
+        errorMessage: "Failed to load the pull request review.",
     });
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail ||
-                `Failed to fetch PR review summary: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
 }
 
-export async function createDraftPRApi(
+export function createDraftPRApi(
     workspaceId: string,
     projectId: string,
     payload: CreateDraftPRRequest,
     csrfToken?: string,
 ): Promise<DraftPRResponse> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/pull-requests/create-draft`,
-        {
-            method: "POST",
-            headers,
-            credentials: "include",
-            body: JSON.stringify(payload),
-        },
-    );
-
-    if (!res.ok) {
-        const errorBody = await res.json().catch(() => ({}));
-        throw new Error(
-            errorBody.detail || `Failed to create draft PR: ${res.statusText}`,
-        );
-    }
-
-    return res.json();
+    return api(projPath(workspaceId, projectId, "/pull-requests/create-draft"), {
+        method: "POST",
+        body: payload,
+        csrf: csrfToken,
+        errorMessage: "Failed to create the draft pull request.",
+    });
 }

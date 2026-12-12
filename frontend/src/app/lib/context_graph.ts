@@ -1,6 +1,8 @@
 /**
- * Client API utilities for Sprint 22 Cross-Tool Context Graph & Multi-Source Intelligence.
+ * Cross-source context graph API client.
  */
+
+import { api, seg } from "./api";
 
 export interface ContextNodeItem {
     id: string;
@@ -56,104 +58,56 @@ export interface CrossSourceQueryResponse {
     correlated_graph: ContextEdgeItem[];
 }
 
-const API_PREFIX = "/api/v1";
+function graphPath(workspaceId: string, suffix: string): string {
+    return `/workspaces/${seg(workspaceId)}/context-graph${suffix}`;
+}
 
-export async function listContextNodesApi(
+export function listContextNodesApi(
     workspaceId: string,
     params?: { projectId?: string; nodeType?: string; provider?: string },
 ): Promise<ContextNodeItem[]> {
-    const searchParams = new URLSearchParams();
-    if (params?.projectId) searchParams.set("project_id", params.projectId);
-    if (params?.nodeType) searchParams.set("node_type", params.nodeType);
-    if (params?.provider) searchParams.set("provider", params.provider);
-
-    const queryStr = searchParams.toString();
-    const url = `${API_PREFIX}/workspaces/${workspaceId}/context-graph/nodes${queryStr ? `?${queryStr}` : ""}`;
-    const res = await fetch(url, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
+    return api(graphPath(workspaceId, "/nodes"), {
+        query: {
+            project_id: params?.projectId,
+            node_type: params?.nodeType,
+            provider: params?.provider,
+        },
+        errorMessage: "Failed to load context graph nodes.",
     });
-    if (!res.ok) {
-        throw new Error("Failed to list context graph nodes.");
-    }
-    return res.json();
 }
 
-export async function getContextNodeDetailApi(
+export function getContextNodeDetailApi(
     workspaceId: string,
     nodeId: string,
 ): Promise<ContextNodeWithRelations> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/context-graph/nodes/${nodeId}`,
-        {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        throw new Error("Failed to get context node details.");
-    }
-    return res.json();
+    return api(graphPath(workspaceId, `/nodes/${seg(nodeId)}`), {
+        errorMessage: "Failed to load node details.",
+    });
 }
 
-export async function syncLinearAndGitHubApi(
+export function syncLinearAndGitHubApi(
     workspaceId: string,
     projectId: string,
-    csrfToken: string,
+    csrfToken?: string,
 ): Promise<{ nodes_synced: number; edges_created: number; status: string }> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/context-graph/sync-linear-github?project_id=${projectId}`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to sync Linear & GitHub.",
-        );
-    }
-    return res.json();
+    return api(graphPath(workspaceId, "/sync-linear-github"), {
+        method: "POST",
+        query: { project_id: projectId },
+        csrf: csrfToken,
+        errorMessage: "Failed to sync Linear and GitHub context.",
+    });
 }
 
-export async function queryCrossSourceContextApi(
+export function queryCrossSourceContextApi(
     workspaceId: string,
     query: string,
-    csrfToken: string,
+    csrfToken?: string,
     projectId?: string,
 ): Promise<CrossSourceQueryResponse> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/context-graph/query`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-            body: JSON.stringify({
-                query,
-                project_id: projectId || null,
-                limit: 10,
-            }),
-        },
-    );
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to query cross-source context.",
-        );
-    }
-    return res.json();
+    return api(graphPath(workspaceId, "/query"), {
+        method: "POST",
+        body: { query, project_id: projectId || null, limit: 10 },
+        csrf: csrfToken,
+        errorMessage: "Context query failed.",
+    });
 }

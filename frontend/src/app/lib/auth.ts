@@ -1,7 +1,8 @@
 /**
- * Authentication type definitions and API client functions.
- * Browser credentials are sent as HttpOnly cookies (credentials: "include").
+ * Authentication API client. The session lives in an HttpOnly cookie.
  */
+
+import { api, clearCsrfToken } from "./api";
 
 export interface UserProfile {
     id: string;
@@ -19,13 +20,7 @@ export interface WorkspaceSummary {
     role: string;
 }
 
-export interface CurrentUser {
-    id: string;
-    email: string;
-    name: string;
-    avatar_url?: string | null;
-    is_active: boolean;
-    created_at: string;
+export interface CurrentUser extends UserProfile {
     workspaces: WorkspaceSummary[];
 }
 
@@ -35,153 +30,80 @@ export interface AuthSession {
     csrf_token: string;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-export async function registerApi(payload: {
+export function registerApi(payload: {
     email: string;
     password: string;
     name: string;
 }): Promise<UserProfile> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/register`, {
+    return api("/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: payload,
+        csrf: false,
+        errorMessage: "Registration failed.",
     });
-
-    if (!res.ok) {
-        const errorData = await res
-            .json()
-            .catch(() => ({ detail: "Registration failed." }));
-        throw new Error(errorData.detail || "Registration failed.");
-    }
-
-    return res.json();
 }
 
-export async function loginApi(payload: {
-    email: string;
-    password: string;
-}): Promise<AuthSession> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
+export function loginApi(payload: { email: string; password: string }): Promise<AuthSession> {
+    clearCsrfToken();
+    return api("/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(payload),
+        body: payload,
+        csrf: false,
+        errorMessage: "Invalid email or password.",
     });
-
-    if (!res.ok) {
-        const errorData = await res
-            .json()
-            .catch(() => ({ detail: "Invalid email or password." }));
-        throw new Error(errorData.detail || "Invalid email or password.");
-    }
-
-    return res.json();
 }
 
-export async function getCurrentUserApi(): Promise<CurrentUser> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/me`, {
-        method: "GET",
-        credentials: "include",
-    });
-
-    if (!res.ok) {
-        throw new Error("Unauthorized");
-    }
-
-    return res.json();
+export function getCurrentUserApi(): Promise<CurrentUser> {
+    return api("/auth/me", { errorMessage: "Not signed in." });
 }
 
-export async function getCsrfTokenApi(): Promise<{ csrf_token: string }> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/csrf`, {
-        method: "GET",
-        credentials: "include",
-    });
-
-    if (!res.ok) {
-        throw new Error("Failed to get CSRF token");
-    }
-
-    return res.json();
+export function getCsrfTokenApi(): Promise<{ csrf_token: string }> {
+    return api("/auth/csrf", { errorMessage: "Could not get a CSRF token." });
 }
 
 export async function logoutApi(csrfToken?: string): Promise<void> {
-    const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-    };
-    if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
+    try {
+        await api("/auth/logout", {
+            method: "POST",
+            csrf: csrfToken,
+            errorMessage: "Sign out failed.",
+        });
+    } finally {
+        clearCsrfToken();
     }
+}
 
-    await fetch(`${API_BASE}/api/v1/auth/logout`, {
+export function initGoogleOAuthLoginApi(): Promise<{ authorization_url: string }> {
+    return api("/auth/google/init", { errorMessage: "Google sign-in is unavailable." });
+}
+
+export function initGitHubOAuthLoginApi(): Promise<{ authorization_url: string }> {
+    return api("/auth/github/init", { errorMessage: "GitHub sign-in is unavailable." });
+}
+
+function completeOAuth(
+    provider: "google" | "github",
+    params: { code: string; state: string },
+): Promise<AuthSession> {
+    clearCsrfToken();
+    return api(`/auth/${provider}/callback`, {
         method: "POST",
-        headers,
-        credentials: "include",
+        query: params,
+        csrf: false,
+        errorMessage: `${provider === "google" ? "Google" : "GitHub"} sign-in failed.`,
     });
 }
 
-export async function initGoogleOAuthLoginApi(): Promise<{
-    authorization_url: string;
-    state: string;
-    nonce: string;
-    code_verifier: string;
-}> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/google/init`, {
-        method: "GET",
-        credentials: "include",
-    });
-    if (!res.ok) {
-        throw new Error("Failed to initialize Google sign-in.");
-    }
-    return res.json();
-}
-
-export async function initGitHubOAuthLoginApi(): Promise<{
-    authorization_url: string;
-    state: string;
-}> {
-    const res = await fetch(`${API_BASE}/api/v1/auth/github/init`, {
-        method: "GET",
-        credentials: "include",
-    });
-    if (!res.ok) {
-        throw new Error("Failed to initialize GitHub sign-in.");
-    }
-    return res.json();
-}
-
-export async function completeGoogleOAuthLoginApi(params: {
+export function completeGoogleOAuthLoginApi(params: {
     code: string;
     state: string;
-    expected_state: string;
-    expected_nonce: string;
-    code_verifier: string;
 }): Promise<AuthSession> {
-    const qs = new URLSearchParams(params);
-    const res = await fetch(`${API_BASE}/api/v1/auth/google/callback?${qs.toString()}`, {
-        method: "POST",
-        credentials: "include",
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "Google authentication failed.");
-    }
-    return res.json();
+    return completeOAuth("google", params);
 }
 
-export async function completeGitHubOAuthLoginApi(params: {
+export function completeGitHubOAuthLoginApi(params: {
     code: string;
     state: string;
-    expected_state: string;
 }): Promise<AuthSession> {
-    const qs = new URLSearchParams(params);
-    const res = await fetch(`${API_BASE}/api/v1/auth/github/callback?${qs.toString()}`, {
-        method: "POST",
-        credentials: "include",
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "GitHub authentication failed.");
-    }
-    return res.json();
+    return completeOAuth("github", params);
 }

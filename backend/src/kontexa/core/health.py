@@ -7,9 +7,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from redis.exceptions import RedisError
-from sqlalchemy.exc import SQLAlchemyError
-
 from kontexa.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -32,7 +29,7 @@ async def check_component(name: str, operation: HealthCheckOperation) -> Compone
 
     try:
         await asyncio.wait_for(operation(), timeout=settings.health_check_timeout_seconds)
-    except (TimeoutError, OSError, RedisError, SQLAlchemyError) as error:
+    except Exception as error:  # a probe reports failure; it must never raise itself
         latency_ms = round((time.perf_counter() - started_at) * 1000, 2)
         logger.warning(
             "Dependency health check failed",

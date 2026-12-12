@@ -1,6 +1,9 @@
 /**
- * Client API utilities for repository synchronization and sync job monitoring.
+ * Repository listing, sync and sync-job API client.
  */
+
+import { api, seg } from "./api";
+import type { ConnectedRepository } from "./connectors";
 
 export interface SyncJobItem {
     id: string;
@@ -17,66 +20,40 @@ export interface SyncJobItem {
     created_at: string;
 }
 
-const API_PREFIX = "/api/v1";
+function repoPath(workspaceId: string, projectId: string, suffix = ""): string {
+    return `/workspaces/${seg(workspaceId)}/projects/${seg(projectId)}/repositories${suffix}`;
+}
 
-/**
- * Trigger repository synchronization or incremental indexing.
- */
-export async function triggerRepoSyncApi(
+/** Repositories linked to a project, with status and last successful sync. */
+export function listProjectRepositoriesApi(
+    workspaceId: string,
+    projectId: string,
+): Promise<ConnectedRepository[]> {
+    return api(repoPath(workspaceId, projectId), { errorMessage: "Failed to load repositories." });
+}
+
+/** Queue a sync job for the worker (HTTP 202). `repositoryId` is Kontexa's id, not GitHub's. */
+export function triggerRepoSyncApi(
     workspaceId: string,
     projectId: string,
     repositoryId: string,
     forceReindex: boolean,
-    csrfToken: string,
+    csrfToken?: string,
 ): Promise<SyncJobItem> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/repositories/${repositoryId}/sync`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRF-Token": csrfToken,
-            },
-            credentials: "include",
-            body: JSON.stringify({ force_reindex: forceReindex }),
-        },
-    );
-
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to trigger sync job.",
-        );
-    }
-    return res.json();
+    return api(repoPath(workspaceId, projectId, `/${seg(repositoryId)}/sync`), {
+        method: "POST",
+        body: { force_reindex: forceReindex },
+        csrf: csrfToken,
+        errorMessage: "Failed to queue the sync.",
+    });
 }
 
-/**
- * Fetch synchronization job history for a repository.
- */
-export async function listRepoSyncJobsApi(
+export function listRepoSyncJobsApi(
     workspaceId: string,
     projectId: string,
     repositoryId: string,
 ): Promise<SyncJobItem[]> {
-    const res = await fetch(
-        `${API_PREFIX}/workspaces/${workspaceId}/projects/${projectId}/repositories/${repositoryId}/jobs`,
-        {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-        },
-    );
-
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-            data.detail?.message ||
-                data.detail ||
-                "Failed to fetch sync job history.",
-        );
-    }
-    return res.json();
+    return api(repoPath(workspaceId, projectId, `/${seg(repositoryId)}/jobs`), {
+        errorMessage: "Failed to load sync history.",
+    });
 }

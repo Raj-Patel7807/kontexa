@@ -55,3 +55,35 @@ def test_aiven_schema_includes_every_registered_table() -> None:
     assert "CREATE EXTENSION IF NOT EXISTS vector;" in schema
     for table_name in Base.metadata.tables:
         assert f"CREATE TABLE {table_name} (" in schema
+
+
+async def test_get_db_commits_on_success_and_rolls_back_on_error() -> None:
+    """Regression: get_db never committed, so flush-only services lost their writes."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from kontexa.database import session as session_module
+
+    def fake_factory() -> MagicMock:
+        db = MagicMock()
+        db.commit = AsyncMock()
+        db.rollback = AsyncMock()
+        db.__aenter__ = AsyncMock(return_value=db)
+        db.__aexit__ = AsyncMock(return_value=None)
+        sessions.append(db)
+        return db
+
+    sessions: list[MagicMock] = []
+    with patch.object(session_module, "AsyncSessionLocal", fake_factory):
+        gen = session_module.get_db()
+        await gen.__anext__()
+        with pytest.raises(StopAsyncIteration):
+            await gen.__anext__()
+        sessions[0].commit.assert_awaited_once()
+        sessions[0].rollback.assert_not_awaited()
+
+        gen = session_module.get_db()
+        await gen.__anext__()
+        with pytest.raises(RuntimeError):
+            await gen.athrow(RuntimeError("route failed"))
+        sessions[1].rollback.assert_awaited_once()
+        sessions[1].commit.assert_not_awaited()
