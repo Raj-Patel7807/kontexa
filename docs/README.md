@@ -56,4 +56,6 @@ For the definitive audit matrix, see [FEATURE_STATUS.md](FEATURE_STATUS.md).
 ### Operations & Development
 
 - [DEVELOPMENT.md](DEVELOPMENT.md) — Local setup, running the stack, verification commands and CI.
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Render, Vercel and Aiven deployment.
+- [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) — Render, Vercel and Aiven deployment, environment variables and manual setup.
+- [OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md) — Health checks, logs, job recovery, backup/restore, rollback and incidents.
+- [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) and [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md) — Release gates and the verified state of this release.

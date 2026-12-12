@@ -1,6 +1,7 @@
 # Security Review
 
-Code review and targeted testing done during the integration and security phase (2026-12-12).
+Code review and targeted testing done during the integration and security phase, and updated in the
+production phase (2026-12-12).
 **This is not a formal penetration test.** No external scanner, fuzzing campaign or third-party
 assessment was run. Findings come from reading the code, automated tests, local browser testing
 and dependency audits.
@@ -26,21 +27,26 @@ availability), **Low** (hardening or hygiene).
 | F11 | Low | `backend/data/` (user uploads from the local storage adapter) was not git-ignored. | Ignored. | `a597a45` |
 | F12 | Low | `certifi` PYSEC-2026-4320. | Upgraded in the lockfile only. | `f33034d`; pip-audit reports no known vulnerabilities |
 | F13 | Low | `GET /ai/health` triggered an outbound provider call without authentication. | Requires sign-in. | `d0c919d` |
+| F14 | High | Production accepted the public default `GITHUB_WEBHOOK_SECRET`, which is in the repository, so anyone could forge signed webhooks. Secrets of any length were accepted, and OAuth redirects could point at localhost or plain HTTP. | Production start refuses the default webhook secret, `CSRF_SECRET` and `CONNECTOR_ENCRYPTION_KEY` under 32 characters, and non-HTTPS or localhost redirects for any configured OAuth provider. | `b040b81`; `test_config.py` |
+| F15 | Medium | Under `render.yaml` the worker had no `GITHUB_WEBHOOK_SECRET`, so with F14 it would refuse to start in production. The API was not asked for the Google client or any redirect URI. | Both services list every key they need. | `96fdc71`; settings loaded in the production image with each service's variables |
+| F16 | Low | Self-hosted frontend containers sent no security headers (was O8). | Headers are set in `next.config.ts` for every host. | `5b5b9d2`; checked with `curl -I` against the image |
+| F17 | Low | The backend image ran as root, with dev tools and uv. | Multi-stage build; runtime runs as uid 1001 with locked runtime dependencies only. | `80ead78`; `id -u` = 1001, no pytest, ruff or uv in the image |
 
 ## 2. Open (medium / low), with remediation plan
 
 | # | Severity | Finding | Rationale / plan |
 | :- | :---: | :--- | :--- |
-| O1 | Medium | The rate limiter keys on `request.client.host`. The Docker CMD runs uvicorn without trusted proxy addresses, so behind Render's proxy every user shares one per-IP budget (and the limit would be global). | Phase 05: set `FORWARDED_ALLOW_IPS` to the platform proxy range and confirm the client IP on the deployed service. Do not trust `*`, because the first `X-Forwarded-For` hop can be spoofed. |
+| O1 | Medium | The rate limiter keys on the client address uvicorn reports. Behind Render's proxy that address is the proxy itself unless `FORWARDED_ALLOW_IPS` lists the proxy, so every user would share one budget. | The image now runs uvicorn with `--proxy-headers`, and `render.yaml` asks for `FORWARDED_ALLOW_IPS`. The operator must still set it to the platform proxy range (never `*` on a public port). This is NOT VERIFIED on Render. |
 | O2 | Medium | No per-user or per-workspace AI quota. Any signed-in user can call `/ai/completions` and chat as often as the rate limit allows. | Acceptable for a student deployment. Add a daily token budget per workspace using the existing `ai_usage` records if usage grows. |
 | O3 | Low | Every router is also mounted without the `/api/v1` prefix, which doubles the API surface. The same dependencies apply. The root OAuth callbacks fail closed because the state cookie is scoped to `/api/v1/auth`. | Keep `/webhooks/github` and remove the other root mounts once no client uses them. |
 | O4 | Low | The SSRF guard `validate_external_url` is not used. Every outbound host is a fixed provider endpoint, and no user-supplied URL is fetched. | Use the guard if a feature ever fetches user-supplied URLs. |
 | O5 | Low | Listing documents with another workspace's project id returns an empty list instead of 404. No data is exposed because the query filters on both workspace and project. | Validate project ownership in `list_documents`. |
 | O6 | Low | Concurrent duplicate webhook deliveries could queue two sync jobs, because deduplication runs in Python without a unique constraint. Sequential duplicates are reused (tested). | Harmless because indexing is incremental. A partial unique index on active jobs would close it. |
 | O7 | Low | A client disconnect mid-stream does not record the tokens already generated. | Under-counts cost only. Record partial usage in a `finally` block if accounting must be exact. |
-| O8 | Low | A self-hosted `next start` (Docker) sends no security headers; Vercel adds them via `vercel.json`. The frontend has no CSP. | Phase 05: move the headers into `next.config.ts` so every host gets them; add a CSP once inline scripts are accounted for. |
+| O8 | Low | The frontend has no Content Security Policy (the header half of this finding is fixed, F16). | Add a CSP once inline scripts are accounted for. |
 | O9 | Low | `X-XSS-Protection` is deprecated. | Harmless; remove it when the headers are next touched. |
 | O10 | Low | The in-memory rate-limit fallback keeps one key per client IP for the life of the process. | Bounded by the number of distinct IPs; acceptable while Redis is normally present. |
+| O11 | Low | `GET /metrics` is unauthenticated. It exposes only per-process job and cache counters. | Restrict it at the platform or with a token if labels ever carry tenant data. |
 
 ## 3. Reviewed with no issue found
 

@@ -3,11 +3,13 @@
 **Kontexa** is an AI Software Engineering Workspace designed to unify context across a developer's engineering ecosystem — code, documentation, communication, and project management — and assist engineers in understanding, investigating, and performing development tasks with evidence and human control.
 
 > [!IMPORTANT]
-> **Current status:** auth, workspaces, streaming chat, knowledge retrieval with citations, code
-> intelligence and developer workflows work and are tested. Agent execution, the background
-> worker and connecting GitHub/Linear from the UI are only partly finished, and production
-> deployment has not been verified. See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) and
-> [docs/ENDGAME_AUDIT.md](docs/ENDGAME_AUDIT.md).
+> **Current status:** release candidate, ready with limitations.
+> - **Working and tested**: auth, workspaces, streaming chat, knowledge retrieval with citations, code intelligence, developer workflows, repository sync through the background worker, and the GitHub/Linear connections.
+> - **Verified locally**: the production containers.
+> - **Partial**: agent patch execution.
+> - **Not verified**: the live deployment on Render, Vercel and Aiven, and real Gemini, Google, GitHub and Linear calls.
+>
+> See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) and [docs/FINAL_RELEASE_REPORT.md](docs/FINAL_RELEASE_REPORT.md).
 
 ---
 
@@ -88,6 +90,7 @@ make up
 
 # Or via Docker Compose directly:
 docker compose -f infrastructure/docker/docker-compose.yml up -d
+# (runs migrations once in the `migrate` service, then starts the API, worker and frontend)
 ```
 
 ### 4. Run Development Servers Locally
@@ -153,7 +156,10 @@ Comprehensive documentation is maintained in the [`docs/`](docs/README.md) direc
     - [Security Architecture & Threat Model](docs/SECURITY.md)
     - [Configuration Reference](docs/CONFIGURATION.md)
     - [Development Guide](docs/DEVELOPMENT.md)
-    - [Deployment](docs/DEPLOYMENT.md)
+    - [Production Deployment](docs/PRODUCTION_DEPLOYMENT.md)
+    - [Operations Runbook](docs/OPERATIONS_RUNBOOK.md)
+    - [Release Checklist](docs/RELEASE_CHECKLIST.md)
+    - [Final Release Report](docs/FINAL_RELEASE_REPORT.md)
 
 ---
 

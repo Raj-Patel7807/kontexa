@@ -1,7 +1,7 @@
 # Feature Status
 
 Status of each major feature, checked against the code and the test suite (last updated
-2026-12-12 after the integration and security phase; baseline in `docs/ENDGAME_AUDIT.md`,
+2026-12-12 after the production-readiness phase; baseline in `docs/ENDGAME_AUDIT.md`,
 evidence in `docs/BACKEND_VERIFICATION.md`, `docs/FRONTEND_UX_REPORT.md`, `docs/E2E_TEST_MATRIX.md`
 and `docs/SECURITY_REVIEW.md`). Update this file whenever behavior changes.
 
@@ -10,11 +10,11 @@ and `docs/SECURITY_REVIEW.md`). Update this file whenever behavior changes.
 - **Missing** - not built.
 - **Blocked** - cannot be completed or verified without an external dependency or decision.
 
-"Tests" means the backend pytest suite (335 passing without services; 344 with
+"Tests" means the backend pytest suite (341 passing without services; 350 with
 `KONTEXA_TEST_DATABASE_URL` against PostgreSQL 16 + pgvector and Redis, including the HTTP journey
 tests in `tests/integration/test_e2e_journeys_postgres.py`) and the frontend unit tests (18
-passing; pure modules only). UI journeys were also exercised in a browser against a local
-backend with the mock AI provider. No live external provider
+passing; pure modules only). UI journeys were also exercised in a browser against the production
+Docker images (`docs/FINAL_RELEASE_REPORT.md`) with the mock AI provider. No live external provider
 (Google, GitHub, Linear, Gemini) was called.
 
 | Area | Feature | Status | Evidence / gap |
@@ -28,10 +28,10 @@ backend with the mock AI provider. No live external provider
 | Chat | SSE streaming, stop generation | Implemented | `api/conversations.py`, `(app)/chat/page.tsx`; `test_chat_streaming.py`, `sse.test.ts`. Stop was not exercised live (mock replies finish at once). |
 | Chat | History, rename/delete, retry, Markdown, mobile | Implemented | `(app)/chat/page.tsx`, `components/chat/`; `markdown.test.ts`; checked in a browser |
 | Chat | Citations in chat | Missing | The conversation endpoint does not retrieve; sources are shown in Knowledge → Ask only. |
-| AI | Gateway with mock, OpenAI and Gemini providers | Implemented | `ai/gateway.py`, `ai/providers/`; `test_ai_gateway.py`, `test_gemini_provider.py` (mocked HTTP). Live Gemini calls not verified. |
+| AI | Gateway with mock, OpenAI and Gemini providers | Implemented | `ai/gateway.py`, `ai/providers/`; `test_ai_gateway.py`, `test_gemini_provider.py` (mocked HTTP). Gemini defaults are `gemini-3.6-flash` and `gemini-embedding-2` at 1536 dimensions (ADR-030). Live Gemini calls not verified. |
 | Knowledge | Document upload, extraction, chunking, dedup | Implemented | `services/knowledge.py`; `test_knowledge_ingestion.py` |
-| Knowledge | Embeddings, hybrid retrieval, citations | Implemented | `knowledge/hybrid.py`, `services/rag.py`; `test_rag.py`. pgvector queries are not exercised against a real database in tests. |
-| Knowledge | Upload, ask with sources, delete (UI) | Implemented | `(app)/knowledge/page.tsx`, `components/knowledge/`; text upload and ungrounded notice checked in a browser. Citation cards not seen live (mock embeddings). |
+| Knowledge | Embeddings, hybrid retrieval, citations | Implemented | `knowledge/hybrid.py`, `services/rag.py`; `test_rag.py`, `test_e2e_journeys_postgres.py` (PostgreSQL). Fused scores are normalised so the default `min_score` can be met; before `41a57e2` no answer could cite a source. Exact cosine scan (ADR-031). Limitation: there is no semantic-similarity floor, so an unrelated question still cites the nearest chunk. That needs calibrating with real embeddings. |
+| Knowledge | Upload, ask with sources, delete (UI) | Implemented | `(app)/knowledge/page.tsx`, `components/knowledge/`; text upload, ungrounded notice and a cited source checked in a browser against the production images. |
 | Knowledge | Redis query cache | Partial | `core/cache.py` exists; nothing calls it. Not needed at current scale. |
 | Connectors | GitHub/Linear OAuth (backend) | Implemented | `services/connectors.py`, AES-256-GCM tokens; `test_connectors.py` |
 | Connectors | GitHub/Linear connect from the UI | Implemented | `components/connector-callback.tsx` posts code/state to the backend; signed state in `services/connectors.py`. Not verified against live providers. |
@@ -52,5 +52,5 @@ backend with the mock AI provider. No live external provider
 | Settings | Workspace, projects, members and roles (UI) | Implemented | `(app)/settings/page.tsx`, `components/settings/`; backend `test_workspaces.py`; checked in a browser |
 | Frontend | App shell, auth pages, navigation | Implemented | `(app)/layout.tsx`, `app-shell.tsx`: Chat, Knowledge, Connections, Settings plus a Developer tools group; 23 routes build. Developer tool pages only checked by lint/typecheck/build. |
 | Frontend | Automated tests | Partial | `npm test`: 18 node:test unit tests (API client, SSE, Markdown, redirects). No component or end-to-end tests. |
-| Infra | Docker Compose, CI, Render and Vercel config | Implemented | Compose config validates; CI defined. Image builds and live deploys not verified in this stage. |
+| Infra | Docker Compose, CI, Render and Vercel config | Implemented | Images built and the Compose stack run locally: migrate service, `/ready`, worker start, non-root (uid 1001), clean SIGTERM shutdown. CI is defined but has not run on GitHub; live deploys are not verified. |
 | Deployment | Production on Render/Vercel/Aiven | Blocked | Needs access to the hosted services and credentials. |

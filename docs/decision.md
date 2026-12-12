@@ -321,3 +321,47 @@ This document records the foundational architecture and engineering decisions es
 - **Consequences**:
     - _Positive_: Integration tests and migration reversibility are checked on every change.
     - _Negative_: A slower backend job; audits need network access and may fail on newly published advisories, which is intended.
+
+## ADR-030: Current Gemini Models, 1536-Dimension Embeddings
+
+- **Status**: Accepted (2026-12-12)
+- **Context**:
+    - The defaults named `gemini-2.0-flash` and `text-embedding-004`, which Google has shut down.
+    - With `AI_DEFAULT_PROVIDER=gemini`, the generic defaults sent OpenAI model ids to Gemini.
+    - `gemini-embedding-2` returns 3072 dimensions by default, but the vector column is `vector(1536)`.
+- **Decision**:
+    - Default to `gemini-3.6-flash` for chat and `gemini-embedding-2` for embeddings, and request `outputDimensionality=1536`.
+    - Normalise the vectors, and reject any vector of the wrong length.
+    - When the provider is Gemini and no model is set explicitly, use the Gemini model settings.
+- **Consequences**:
+    - _Positive_: embeddings fit the existing column, so no migration is needed. A retired model is a one-variable change.
+    - _Negative_: Google retires models on a schedule, so the defaults need checking against its deprecations page. Live calls are not verified in tests.
+
+## ADR-031: Exact Cosine Search Without a Vector Index
+
+- **Status**: Accepted (2026-12-12)
+- **Context**:
+    - The only vector index was `ivfflat … vector_l2_ops`, built on an empty table.
+    - Retrieval orders by cosine distance, so PostgreSQL never used that index; this was confirmed with `EXPLAIN`.
+    - An approximate index would filter by workspace and project only after the nearest-neighbour search, so a small tenant in a large table could get no results.
+- **Decision**:
+    - Drop the index (migration `20261212_0006`, reversible) and keep the exact scan.
+    - When a project grows to tens of thousands of chunks, add `hnsw (embedding vector_cosine_ops)` together with pgvector iterative scans.
+- **Consequences**:
+    - _Positive_: results are correct for every tenant, and inserts are cheaper.
+    - _Negative_: search cost grows linearly with a project's chunk count.
+
+## ADR-032: Slim Runtime Image and a One-Shot Migration Step
+
+- **Status**: Accepted (2026-12-12)
+- **Context**:
+    - The backend image ran as root with dev dependencies, and `uv run` was PID 1.
+    - There was no `.dockerignore`, so host `node_modules` and `.env` files entered the build context.
+    - Compose started the API and worker without running migrations first.
+- **Decision**:
+    - Use a multi-stage build that installs the locked runtime dependencies into `/opt/venv`, then a `python:3.12-slim` runtime as uid 1001.
+    - Commands call `uvicorn`, `alembic` and `python -m kontexa.worker.main` directly.
+    - Compose runs a `migrate` service that the API and worker wait for. Render runs migrations as the pre-deploy command.
+- **Consequences**:
+    - _Positive_: the image is smaller (466 MB to 343 MB) and runs non-root, and signals reach the server. The schema is always migrated before the app starts.
+    - _Negative_: commands inside the container no longer go through uv, so anything that used `uv run` in the image had to change. Local development still uses uv.
