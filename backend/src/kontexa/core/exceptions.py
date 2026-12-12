@@ -1,12 +1,18 @@
 """Domain exception hierarchy and global FastAPI exception handlers for Kontexa."""
 
+import asyncio
 import logging
+import socket
+import ssl
 from typing import Any
 
+import asyncpg  # type: ignore[import-untyped]
 from fastapi import FastAPI, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import InterfaceError as SAInterfaceError
+from sqlalchemy.exc import OperationalError as SAOperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
@@ -158,9 +164,53 @@ async def validation_exception_handler(
     )
 
 
+# Errors raised when PostgreSQL cannot be reached or refuses the connection (TLS, DNS, refused
+# socket, bad credentials). Shown to users as a temporary outage instead of a generic crash.
+_DATABASE_UNAVAILABLE_ERRORS: tuple[type[BaseException], ...] = (
+    SAOperationalError,
+    SAInterfaceError,
+    ssl.SSLError,
+    socket.gaierror,
+    ConnectionError,
+    asyncio.TimeoutError,
+    asyncpg.PostgresConnectionError,
+    asyncpg.InvalidAuthorizationSpecificationError,
+    asyncpg.CannotConnectNowError,
+)
+
+
+def _is_database_unavailable(exc: BaseException) -> bool:
+    """True when the exception, or one it wraps, means the database could not be reached."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, _DATABASE_UNAVAILABLE_ERRORS):
+            return True
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return False
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Catch-all handler masking internal server errors and preserving correlation IDs."""
     request_id = _extract_request_id(request)
+    if _is_database_unavailable(exc):
+        logger.error(
+            "Database unavailable while processing %s %s (%s) [request_id=%s]",
+            request.method,
+            request.url.path,
+            type(exc).__name__,
+            request_id,
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=ErrorResponse(
+                detail="Kontexa can't reach its database right now. Please try again shortly.",
+                code="SERVICE_UNAVAILABLE",
+                request_id=request_id,
+            ).model_dump(exclude_none=True),
+            headers={"x-request-id": request_id, "Retry-After": "30"},
+        )
     logger.exception(
         "Unhandled server exception processing %s %s [request_id=%s]",
         request.method,
