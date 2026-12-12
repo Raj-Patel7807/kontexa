@@ -334,3 +334,14 @@ def test_production_requires_public_https_redirects_for_configured_oauth() -> No
         github_redirect_uri="https://app.kontexa.ai/connectors/github/callback",
     )
     assert ok.github_client_id == "id"
+
+
+def test_production_requires_github_redirects_on_one_origin() -> None:
+    # One GitHub OAuth app has a single callback URL, so both redirects must share its origin.
+    with pytest.raises(ValueError, match="same origin"):
+        _production(
+            github_client_id="id",
+            github_client_secret="secret",
+            github_login_redirect_uri="https://app.kontexa.ai/auth/github/callback",
+            github_redirect_uri="https://www.kontexa.ai/connectors/github/callback",
+        )

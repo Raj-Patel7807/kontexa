@@ -6,11 +6,18 @@ with strict fail-fast validation for production environments.
 
 import os
 import ssl
+import urllib.parse
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _origin(url: str) -> str:
+    """Scheme, host and port of a URL, lower-cased."""
+    parts = urllib.parse.urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower()
 
 
 class Settings(BaseSettings):
@@ -294,6 +301,16 @@ class Settings(BaseSettings):
             for client_id, name, uri in redirects:
                 if client_id and (not uri.startswith("https://") or "localhost" in uri):
                     raise ValueError(f"{name} must be a public https:// URL in production.")
+
+            # Login and the connector share one GitHub OAuth app, which has a single callback
+            # URL. GitHub accepts any path below it on the same origin, so register the origin.
+            if self.github_client_id and _origin(self.github_login_redirect_uri) != _origin(
+                self.github_redirect_uri
+            ):
+                raise ValueError(
+                    "GITHUB_LOGIN_REDIRECT_URI and GITHUB_REDIRECT_URI must use the same origin, "
+                    "because both use one GitHub OAuth app."
+                )
 
             if self.ai_default_provider == "mock":
                 raise ValueError(
