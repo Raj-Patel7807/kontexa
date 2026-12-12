@@ -107,3 +107,37 @@ export function createProjectApi(
         errorMessage: "Failed to create project.",
     });
 }
+
+export function updateMemberRoleApi(
+    workspaceId: string,
+    userId: string,
+    role: string,
+): Promise<WorkspaceMember> {
+    return api(`/workspaces/${seg(workspaceId)}/members/${seg(userId)}`, {
+        method: "PATCH",
+        body: { role },
+        errorMessage: "Failed to change the role.",
+    });
+}
+
+export function removeMemberApi(workspaceId: string, userId: string): Promise<void> {
+    return api(`/workspaces/${seg(workspaceId)}/members/${seg(userId)}`, {
+        method: "DELETE",
+        errorMessage: "Failed to remove the member.",
+    });
+}
+
+/** Workspace metadata, projects, repositories and audit log as JSON (admins only, no secrets). */
+export function exportWorkspaceApi(workspaceId: string): Promise<Record<string, unknown>> {
+    return api(`/workspaces/${seg(workspaceId)}/privacy/export`, {
+        errorMessage: "Failed to export workspace data.",
+    });
+}
+
+/** Delete the workspace and wipe its integration tokens (owners only). */
+export function purgeWorkspaceApi(workspaceId: string): Promise<{ status: string }> {
+    return api(`/workspaces/${seg(workspaceId)}/privacy/purge`, {
+        method: "DELETE",
+        errorMessage: "Failed to delete the workspace.",
+    });
+}
