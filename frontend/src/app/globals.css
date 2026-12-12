@@ -47,6 +47,12 @@
     }
 }
 
+@keyframes slide-in-left {
+    from {
+        transform: translateX(-100%);
+    }
+}
+
 @keyframes shimmer {
     to {
         background-position: -200% 0;

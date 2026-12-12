@@ -11,6 +11,7 @@ import {
     renameConversationApi,
     streamMessageApi,
 } from "@/app/lib/conversations";
+import { useCommand } from "@/app/lib/commands";
 import { queries } from "@/app/lib/queries";
 import { fetchQuery, invalidateQueries, setQueryData } from "@/app/lib/query-cache";
 import { useQuery } from "@/app/lib/use-query";
@@ -169,6 +170,8 @@ export default function ChatPage() {
         showConversation(null);
         setHistoryOpen(false);
     };
+
+    useCommand("new-chat", startNewChat);
 
     const rename = async (e: React.FormEvent) => {
         e.preventDefault();

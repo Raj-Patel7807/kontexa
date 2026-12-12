@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { errorMessage } from "@/app/lib/api";
+import { isCommandPending, useCommand } from "@/app/lib/commands";
 import { DocumentItem, deleteDocumentApi } from "@/app/lib/knowledge";
 import { queries } from "@/app/lib/queries";
 import { setQueryData } from "@/app/lib/query-cache";
@@ -21,7 +22,9 @@ export default function KnowledgePage() {
     const [notice, setNotice] = React.useState<string | null>(null);
     const [filter, setFilter] = React.useState("");
     const [openDoc, setOpenDoc] = React.useState<{ id: string; chunk: number | null } | null>(null);
-    const [uploading, setUploading] = React.useState(false);
+    // Opened from the command menu: start with the upload dialog showing.
+    const [uploading, setUploading] = React.useState(() => isCommandPending("upload-document"));
+    useCommand("upload-document", () => setUploading(true));
     const [deleting, setDeleting] = React.useState<DocumentItem | null>(null);
 
     const workspaceId = workspace?.id;
