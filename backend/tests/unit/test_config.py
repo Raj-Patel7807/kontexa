@@ -222,10 +222,28 @@ def test_valid_production_settings_pass() -> None:
         cors_origins=["https://app.kontexa.ai"],
         csrf_secret="prod-secure-csrf-secret-value-123456",
         connector_encryption_key="prod-secure-encryption-key-32bytes!",
+        ai_default_provider="gemini",
+        gemini_api_key="test-gemini-key",
     )
     assert s.app_env == "production"
     assert s.debug is False
     assert s.database_ssl_mode == "require"
+
+
+def test_production_rejects_mock_ai_provider() -> None:
+    """Production must never silently answer with the mock provider."""
+    with pytest.raises(ValueError, match="AI_DEFAULT_PROVIDER=mock"):
+        Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            app_env="production",
+            debug=False,
+            database_ssl_mode="require",
+            database_url="postgresql+asyncpg://user:pass@db.example.com:5432/db",
+            cors_origins=["https://app.kontexa.ai"],
+            csrf_secret="prod-secure-csrf-secret-value-123456",
+            connector_encryption_key="prod-secure-encryption-key-32bytes!",
+            ai_default_provider="mock",
+        )
 
 
 def test_production_rejects_dev_default_secrets() -> None:

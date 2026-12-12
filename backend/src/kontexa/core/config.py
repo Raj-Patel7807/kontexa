@@ -254,6 +254,10 @@ class Settings(BaseSettings):
                     "CONNECTOR_ENCRYPTION_KEY must be changed from the dev default in production."
                 )
 
+            if self.ai_default_provider == "mock":
+                raise ValueError(
+                    "AI_DEFAULT_PROVIDER=mock is not allowed in production; use gemini or openai."
+                )
             if self.ai_default_provider == "openai" and not self.openai_api_key:
                 raise ValueError(
                     "OPENAI_API_KEY must be configured in production when using OpenAI provider."
