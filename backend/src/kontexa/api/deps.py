@@ -262,9 +262,11 @@ async def require_csrf(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
     """Verify CSRF token on mutating requests (POST, PUT, PATCH, DELETE) when using cookie auth."""
-    # If authenticated via Authorization header (Bearer token), CSRF protection is not needed
+    # A bearer token is not sent automatically by browsers, so it needs no CSRF check. The
+    # session cookie takes precedence when both are present, so only skip without a cookie.
     auth_header = request.headers.get("Authorization")
-    if auth_header and auth_header.startswith("Bearer "):
+    has_cookie = bool(request.cookies.get(settings.session_cookie_name))
+    if not has_cookie and auth_header and auth_header.startswith("Bearer "):
         return
 
     # Check incoming X-CSRF-Token or X-XSRF-Token header

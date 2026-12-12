@@ -348,3 +348,31 @@ async def test_logout_revokes_session_and_clears_cookie(
         set_cookie = logout_res.headers.get("set-cookie")
         assert set_cookie is not None
         assert 'kontexa_test_session=""' in set_cookie or "Max-Age=0" in set_cookie
+
+
+@pytest.mark.asyncio
+async def test_bearer_header_does_not_skip_csrf_for_cookie_sessions(
+    auth_app: object, mock_db: InMemoryAuthDatabase
+) -> None:
+    """A junk Authorization header must not switch off CSRF when the cookie authenticates."""
+    mock_db.add(
+        User(
+            id=uuid.uuid4(),
+            email="erin@example.com",
+            name="Erin",
+            password_hash=hash_password("Password999!"),
+            is_active=True,
+        )
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": "erin@example.com", "password": "Password999!"}
+        )
+        assert login.status_code == 200
+        response = await client.post(
+            "/api/v1/auth/logout", headers={"Authorization": "Bearer not-a-session"}
+        )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "PERMISSION_DENIED"

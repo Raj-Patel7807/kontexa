@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from kontexa.api.deps import (
     get_current_user,
     get_tool_execution_service,
+    require_csrf,
     require_workspace_membership,
 )
 from kontexa.database.models.users import User
@@ -48,6 +49,7 @@ async def list_tools(
 
 @router.post(
     "/execute",
+    dependencies=[Depends(require_csrf)],
     response_model=ToolExecutionResponse,
     summary="Execute Tool",
     description=(
@@ -72,6 +74,7 @@ async def execute_tool(
 
 @router.post(
     "/approvals",
+    dependencies=[Depends(require_csrf)],
     response_model=ApprovalResponse,
     summary="Request Action Approval",
     description="Create a pending human approval bound to an immutable plan hash.",
@@ -114,6 +117,7 @@ async def list_approvals(
 
 @router.post(
     "/approvals/{approval_id}/decision",
+    dependencies=[Depends(require_csrf)],
     response_model=ApprovalResponse,
     summary="Approve or Reject Action",
     description="Approve or reject a pending tool execution approval (requires Admin or Owner).",

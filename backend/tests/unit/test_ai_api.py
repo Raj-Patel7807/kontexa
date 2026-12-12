@@ -7,7 +7,7 @@ from httpx import ASGITransport, AsyncClient
 
 from kontexa.ai.gateway import AIGateway
 from kontexa.ai.providers.mock import MockAIProvider
-from kontexa.api.deps import get_ai_gateway, get_current_user
+from kontexa.api.deps import get_ai_gateway, get_current_user, require_csrf
 from kontexa.core.config import Settings
 from kontexa.database.models.users import User
 from kontexa.main import create_app
@@ -32,6 +32,8 @@ def test_app():
         name="Test Dev",
     )
     app.dependency_overrides[get_current_user] = lambda: fake_user
+    # Authentication is faked above; CSRF is covered by test_csrf_coverage and test_auth.
+    app.dependency_overrides[require_csrf] = lambda: None
 
     return app
 

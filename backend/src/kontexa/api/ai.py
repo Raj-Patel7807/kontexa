@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 from kontexa.ai.gateway import AIGateway
 from kontexa.ai.interfaces import EmbeddingRequest, LLMMessage, LLMRequest
 from kontexa.ai.models import ModelCapability
-from kontexa.api.deps import get_ai_gateway, get_current_user
+from kontexa.api.deps import get_ai_gateway, get_current_user, require_csrf
 from kontexa.database.models.users import User
 from kontexa.schemas.ai import (
     AIHealthResponse,
@@ -68,6 +68,7 @@ async def list_models(
     description="Verify active connectivity and latency of target AI provider.",
 )
 async def check_provider_health(
+    current_user: Annotated[User, Depends(get_current_user)],
     provider: str | None = Query(
         default=None,
         description="Target provider adapter ('mock', 'openai'). Defaults to application default.",
@@ -86,6 +87,7 @@ async def check_provider_health(
 
 @router.post(
     "/completions",
+    dependencies=[Depends(require_csrf)],
     response_model=ChatCompletionResponse,
     status_code=status.HTTP_200_OK,
     summary="Direct chat completion via gateway",
@@ -129,6 +131,7 @@ async def generate_completion(
 
 @router.post(
     "/embeddings",
+    dependencies=[Depends(require_csrf)],
     response_model=EmbeddingGenerationResponse,
     status_code=status.HTTP_200_OK,
     summary="Generate dense vector embeddings",
