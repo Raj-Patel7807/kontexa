@@ -26,15 +26,31 @@ services:
             sync: false
           - key: CORS_ORIGINS
             sync: false
+          # OAuth: when a client id is set, its redirect URI must be the public https frontend.
+          - key: GOOGLE_CLIENT_ID
+            sync: false
+          - key: GOOGLE_CLIENT_SECRET
+            sync: false
+          - key: GOOGLE_REDIRECT_URI
+            sync: false
           - key: GITHUB_CLIENT_ID
             sync: false
           - key: GITHUB_CLIENT_SECRET
+            sync: false
+          - key: GITHUB_LOGIN_REDIRECT_URI
+            sync: false
+          - key: GITHUB_REDIRECT_URI
             sync: false
           - key: GITHUB_WEBHOOK_SECRET
             sync: false
           - key: LINEAR_CLIENT_ID
             sync: false
           - key: LINEAR_CLIENT_SECRET
+            sync: false
+          - key: LINEAR_REDIRECT_URI
+            sync: false
+          # Trusted proxy addresses for client IPs (rate limits); never "*" on a public port.
+          - key: FORWARDED_ALLOW_IPS
             sync: false
           - key: LINEAR_WEBHOOK_SECRET
             sync: false
@@ -65,6 +81,8 @@ services:
             sync: false
           # The worker loads the same validated settings as the API.
           - key: CSRF_SECRET
+            sync: false
+          - key: GITHUB_WEBHOOK_SECRET
             sync: false
           - key: CORS_ORIGINS
             sync: false
