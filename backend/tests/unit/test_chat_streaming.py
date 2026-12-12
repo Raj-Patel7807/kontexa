@@ -415,3 +415,39 @@ async def test_stream_message_reconnect_idempotency() -> None:
     full_stream_2 = "".join(events_2)
     assert "event: token" in full_stream_2
     assert "event: done\ndata: [DONE]" in full_stream_2
+
+
+def test_stream_denial_is_a_status_code_not_a_broken_stream() -> None:
+    """Access is checked before StreamingResponse commits to 200."""
+    from fastapi.testclient import TestClient
+
+    from kontexa.api.deps import get_conversation_service, get_current_user, require_csrf
+    from kontexa.core.exceptions import PermissionDeniedError
+    from kontexa.database.models.users import User
+    from kontexa.main import create_app
+
+    started: list[bool] = []
+
+    class DeniedService:
+        async def authorize_stream(self, **_: object) -> None:
+            raise PermissionDeniedError("Requires member role.")
+
+        async def stream_message(self, **_: object):  # type: ignore[no-untyped-def]
+            started.append(True)
+            yield format_done_event()
+
+    app = create_app(Settings(app_env="test"))
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=uuid.uuid4(), email="v@example.com", name="Viewer"
+    )
+    app.dependency_overrides[require_csrf] = lambda: None
+    app.dependency_overrides[get_conversation_service] = DeniedService
+
+    response = TestClient(app).post(
+        f"/api/v1/workspaces/{uuid.uuid4()}/conversations/{uuid.uuid4()}/messages/stream",
+        json={"content": "hi"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "PERMISSION_DENIED"
+    assert started == []
