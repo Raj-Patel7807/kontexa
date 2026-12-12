@@ -6,7 +6,7 @@ export function Skeleton({
 }: React.HTMLAttributes<HTMLDivElement>) {
     return (
         <div
-            className={`animate-pulse rounded-md bg-slate-800/80 ${className}`}
+            className={`animate-pulse rounded-md bg-zinc-800/80 ${className}`}
             {...props}
         />
     );
@@ -15,7 +15,7 @@ export function Skeleton({
 export function DashboardSkeleton() {
     return (
         <div className="p-6 max-w-7xl w-full mx-auto space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
                 <div className="space-y-2">
                     <Skeleton className="h-6 w-48" />
                     <Skeleton className="h-4 w-32" />

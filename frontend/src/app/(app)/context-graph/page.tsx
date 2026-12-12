@@ -2,13 +2,6 @@
 
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { getCurrentUserApi, getCsrfTokenApi, UserProfile } from "../lib/auth";
-import {
-    listWorkspacesApi,
-    listProjectsApi,
-    WorkspaceItem,
-} from "../lib/workspaces";
 import {
     listContextNodesApi,
     getContextNodeDetailApi,
@@ -17,18 +10,17 @@ import {
     ContextNodeItem,
     ContextNodeWithRelations,
     CrossSourceQueryResponse,
-} from "../lib/context_graph";
-import { AppShell } from "@/components/app-shell";
+} from "@/app/lib/context_graph";
+import { useWorkspace } from "@/components/workspace-provider";
 import { Button, Badge, Skeleton } from "@/components/ui";
 
 export default function ContextGraphPage() {
-    const router = useRouter();
-    const [user, setUser] = useState<UserProfile | null>(null);
-    const [csrfToken, setCsrfToken] = useState<string>("");
-    const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
-    const [selectedWorkspace, setSelectedWorkspace] =
-        useState<WorkspaceItem | null>(null);
-    const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+    const {
+        csrfToken,
+        workspace: selectedWorkspace,
+        project,
+    } = useWorkspace();
+    const selectedProjectId = project?.id ?? "";
 
     const [nodes, setNodes] = useState<ContextNodeItem[]>([]);
     const [selectedNode, setSelectedNode] =
@@ -46,61 +38,6 @@ export default function ContextGraphPage() {
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-    useEffect(() => {
-        let mounted = true;
-        async function init() {
-            try {
-                const currentUser = await getCurrentUserApi();
-                if (!currentUser) {
-                    router.replace("/login");
-                    return;
-                }
-                if (!mounted) return;
-                setUser(currentUser);
-
-                const [tokenRes, wsList] = await Promise.all([
-                    getCsrfTokenApi(),
-                    listWorkspacesApi(),
-                ]);
-                if (!mounted) return;
-                setCsrfToken(tokenRes.csrf_token);
-                setWorkspaces(wsList);
-
-                if (wsList.length > 0) {
-                    const first = wsList[0];
-                    setSelectedWorkspace(first);
-                    const pList = await listProjectsApi(first.id);
-                    if (!mounted) return;
-                    if (pList.length > 0) {
-                        setSelectedProjectId(pList[0].id);
-                    }
-                    const nodeList = await listContextNodesApi(first.id);
-                    if (!mounted) return;
-                    setNodes(nodeList);
-                    if (nodeList.length > 0) {
-                        const detail = await getContextNodeDetailApi(
-                            first.id,
-                            nodeList[0].id,
-                        );
-                        if (mounted) setSelectedNode(detail);
-                    }
-                }
-            } catch (err: unknown) {
-                if (!mounted) return;
-                setErrorMsg(
-                    err instanceof Error
-                        ? err.message
-                        : "Initialization failed",
-                );
-            } finally {
-                if (mounted) setLoading(false);
-            }
-        }
-        init();
-        return () => {
-            mounted = false;
-        };
-    }, [router]);
 
     const loadNodes = async (wsId: string, providerFilter?: string) => {
         try {
@@ -124,20 +61,32 @@ export default function ContextGraphPage() {
         }
     };
 
-    const handleWorkspaceChange = async (ws: WorkspaceItem) => {
-        setSelectedWorkspace(ws);
-        try {
-            const pList = await listProjectsApi(ws.id);
-            if (pList.length > 0) setSelectedProjectId(pList[0].id);
-            await loadNodes(ws.id, filterProvider);
-        } catch (err: unknown) {
-            setErrorMsg(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to switch workspace",
-            );
-        }
-    };
+
+    useEffect(() => {
+        if (!selectedWorkspace) return;
+        const wsId = selectedWorkspace.id;
+        let active = true;
+        listContextNodesApi(wsId)
+            .then(async (nodeList) => {
+                if (!active) return;
+                setNodes(nodeList);
+                if (nodeList.length > 0) {
+                    const detail = await getContextNodeDetailApi(wsId, nodeList[0].id);
+                    if (active) setSelectedNode(detail);
+                }
+            })
+            .catch((err: unknown) => {
+                if (active) setErrorMsg(err instanceof Error ? err.message : "Failed to load nodes");
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+        // Runs once per mount (the shell remounts per workspace); the filter reloads on its own.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleSelectNode = async (nodeId: string) => {
         if (!selectedWorkspace) return;
@@ -208,14 +157,7 @@ export default function ContextGraphPage() {
     };
 
     return (
-        <AppShell
-            user={user || ({ id: "", email: "", name: "" } as UserProfile)}
-            workspaces={workspaces}
-            currentWorkspace={selectedWorkspace}
-            onSelectWorkspace={handleWorkspaceChange}
-            onOpenCreateWorkspace={() => {}}
-            csrfToken={csrfToken}
-        >
+        <>
             <div className="p-6 max-w-7xl mx-auto space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
@@ -678,6 +620,6 @@ export default function ContextGraphPage() {
                     </div>
                 )}
             </div>
-        </AppShell>
+        </>
     );
 }

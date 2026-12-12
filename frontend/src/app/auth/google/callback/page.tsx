@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { completeGoogleOAuthLoginApi } from "@/app/lib/auth";
+import { NEXT_PATH_KEY, safeNextPath } from "@/app/lib/navigation";
 
 function GoogleCallbackContent() {
   const router = useRouter();
@@ -42,7 +43,7 @@ function GoogleCallbackContent() {
         if (active) {
           setStatus("success");
           setMessage("Successfully signed in. Redirecting to dashboard...");
-          router.replace("/dashboard");
+          router.replace(safeNextPath(sessionStorage.getItem(NEXT_PATH_KEY)));
         }
       } catch (err: unknown) {
         if (active) {

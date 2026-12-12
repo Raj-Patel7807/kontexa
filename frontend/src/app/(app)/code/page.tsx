@@ -1,33 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { getCurrentUserApi, getCsrfTokenApi, UserProfile } from "../lib/auth";
-import {
-    listWorkspacesApi,
-    listProjectsApi,
-    WorkspaceItem,
-    ProjectItem,
-} from "../lib/workspaces";
+import { useState } from "react";
 import {
     searchCodebaseApi,
     askCodebaseQuestionApi,
     CodeCitation,
     CodeAnswerResponse,
-} from "../lib/code";
-import { AppShell } from "@/components/app-shell";
-import { Button, Badge, Skeleton } from "@/components/ui";
+} from "@/app/lib/code";
+import { useWorkspace } from "@/components/workspace-provider";
+import { Button, Badge } from "@/components/ui";
 
 export default function CodeIntelligencePage() {
-    const router = useRouter();
-    const [user, setUser] = useState<UserProfile | null>(null);
-    const [csrfToken, setCsrfToken] = useState<string>("");
-    const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
-    const [selectedWorkspace, setSelectedWorkspace] =
-        useState<WorkspaceItem | null>(null);
-    const [projects, setProjects] = useState<ProjectItem[]>([]);
-    const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+    const {
+        csrfToken,
+        workspace: selectedWorkspace,
+        projects,
+        project,
+        selectProject: setSelectedProjectId,
+    } = useWorkspace();
+    const selectedProjectId = project?.id ?? "";
 
     const [activeTab, setActiveTab] = useState<"search" | "qa">("search");
     const [searchQuery, setSearchQuery] = useState("");
@@ -35,7 +27,6 @@ export default function CodeIntelligencePage() {
     const [filePattern, setFilePattern] = useState("");
     const [qaQuestion, setQaQuestion] = useState("");
 
-    const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -46,74 +37,6 @@ export default function CodeIntelligencePage() {
     // Q&A Result
     const [qaResult, setQaResult] = useState<CodeAnswerResponse | null>(null);
 
-    // Initialize user & workspaces
-    useEffect(() => {
-        let mounted = true;
-        async function init() {
-            try {
-                const currentUser = await getCurrentUserApi();
-                if (!currentUser) {
-                    router.replace("/login");
-                    return;
-                }
-                if (!mounted) return;
-                setUser(currentUser);
-
-                const [tokenRes, wsList] = await Promise.all([
-                    getCsrfTokenApi(),
-                    listWorkspacesApi(),
-                ]);
-                if (!mounted) return;
-                setCsrfToken(tokenRes.csrf_token);
-                setWorkspaces(wsList);
-
-                if (wsList.length > 0) {
-                    const first = wsList[0];
-                    setSelectedWorkspace(first);
-                    const pList = await listProjectsApi(first.id);
-                    if (!mounted) return;
-                    setProjects(pList);
-                    if (pList.length > 0) {
-                        setSelectedProjectId(pList[0].id);
-                    }
-                }
-            } catch (err: unknown) {
-                if (!mounted) return;
-                setErrorMsg(
-                    err instanceof Error
-                        ? err.message
-                        : "Initialization failed",
-                );
-            } finally {
-                if (mounted) setLoading(false);
-            }
-        }
-        init();
-        return () => {
-            mounted = false;
-        };
-    }, [router]);
-
-    // Handle Workspace Switch
-    const handleWorkspaceChange = async (ws: WorkspaceItem) => {
-        setSelectedWorkspace(ws);
-        try {
-            const pList = await listProjectsApi(ws.id);
-            setProjects(pList);
-            if (pList.length > 0) {
-                setSelectedProjectId(pList[0].id);
-            } else {
-                setSelectedProjectId("");
-            }
-            setSearchResults([]);
-            setQaResult(null);
-            setHasSearched(false);
-        } catch (err: unknown) {
-            setErrorMsg(
-                err instanceof Error ? err.message : "Failed to load projects",
-            );
-        }
-    };
 
     // Perform Semantic & Symbol Search
     const handleSearch = async (e: React.FormEvent) => {
@@ -176,26 +99,9 @@ export default function CodeIntelligencePage() {
         }
     };
 
-    if (loading || !user) {
-        return (
-            <div className="flex h-screen items-center justify-center bg-slate-950 p-6">
-                <div className="w-full max-w-md space-y-4">
-                    <Skeleton className="h-8 w-3/4 bg-slate-800" />
-                    <Skeleton className="h-32 w-full bg-slate-900" />
-                </div>
-            </div>
-        );
-    }
 
     return (
-        <AppShell
-            user={user}
-            workspaces={workspaces}
-            currentWorkspace={selectedWorkspace}
-            onSelectWorkspace={handleWorkspaceChange}
-            onOpenCreateWorkspace={() => router.push("/workspaces")}
-            csrfToken={csrfToken}
-        >
+        <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Top Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
@@ -564,6 +470,6 @@ export default function CodeIntelligencePage() {
                     </div>
                 )}
             </div>
-        </AppShell>
+        </>
     );
 }

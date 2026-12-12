@@ -20,17 +20,17 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref,
     ) => {
         const baseStyles =
-            "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:opacity-50 disabled:pointer-events-none select-none";
+            "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 disabled:opacity-50 disabled:pointer-events-none select-none";
 
         const variantStyles = {
             primary:
                 "bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white shadow-sm focus-visible:ring-indigo-500",
             secondary:
-                "bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-100 border border-slate-700 focus-visible:ring-slate-400",
+                "bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-900 text-zinc-100 border border-zinc-700 focus-visible:ring-zinc-400",
             outline:
-                "border border-slate-700 hover:border-slate-600 hover:bg-slate-800/60 text-slate-200 focus-visible:ring-slate-400",
+                "border border-zinc-700 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-200 focus-visible:ring-zinc-400",
             danger: "bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white shadow-sm focus-visible:ring-rose-500",
-            ghost: "hover:bg-slate-800/60 text-slate-300 hover:text-white focus-visible:ring-slate-400",
+            ghost: "hover:bg-zinc-800/60 text-zinc-300 hover:text-white focus-visible:ring-zinc-400",
         };
 
         const sizeStyles = {

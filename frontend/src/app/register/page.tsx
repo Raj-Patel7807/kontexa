@@ -144,6 +144,7 @@ export default function RegisterPage() {
               <input
                 id="reg-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -162,6 +163,7 @@ export default function RegisterPage() {
               <input
                 id="reg-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={8}
                 value={password}

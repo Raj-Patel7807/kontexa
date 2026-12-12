@@ -2,41 +2,31 @@
 
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { getCurrentUserApi, getCsrfTokenApi, UserProfile } from "../lib/auth";
-import {
-    listWorkspacesApi,
-    listProjectsApi,
-    WorkspaceItem,
-    ProjectItem,
-} from "../lib/workspaces";
-import { listTasksApi, AgentTaskResponse } from "../lib/tasks";
-import {
-    listRemoteRepositoriesApi,
-    DiscoveredRepository,
-} from "../lib/connectors";
+import { listTasksApi, AgentTaskResponse } from "@/app/lib/tasks";
+import type { ConnectedRepository } from "@/app/lib/connectors";
+import { listProjectRepositoriesApi } from "@/app/lib/sync";
 import {
     getPRReviewSummaryApi,
     createDraftPRApi,
     DraftPRReviewSummary,
     DraftPRResponse,
-} from "../lib/pull_requests";
-import { AppShell } from "@/components/app-shell";
+} from "@/app/lib/pull_requests";
+import { useWorkspace } from "@/components/workspace-provider";
 import { Button, Badge, Skeleton } from "@/components/ui";
 
 export default function PullRequestsPage() {
-    const router = useRouter();
-    const [user, setUser] = useState<UserProfile | null>(null);
-    const [csrfToken, setCsrfToken] = useState<string>("");
-    const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
-    const [selectedWorkspace, setSelectedWorkspace] =
-        useState<WorkspaceItem | null>(null);
-    const [projects, setProjects] = useState<ProjectItem[]>([]);
-    const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+    const {
+        csrfToken,
+        workspace: selectedWorkspace,
+        projects,
+        project,
+        selectProject: setSelectedProjectId,
+    } = useWorkspace();
+    const selectedProjectId = project?.id ?? "";
 
     const [tasks, setTasks] = useState<AgentTaskResponse[]>([]);
     const [selectedTaskId, setSelectedTaskId] = useState<string>("");
-    const [repos, setRepos] = useState<DiscoveredRepository[]>([]);
+    const [repos, setRepos] = useState<ConnectedRepository[]>([]);
     const [selectedRepoId, setSelectedRepoId] = useState<string>("");
 
     const [reviewSummary, setReviewSummary] =
@@ -54,106 +44,31 @@ export default function PullRequestsPage() {
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
     useEffect(() => {
+        if (!selectedWorkspace || !selectedProjectId) return;
         let mounted = true;
-        async function init() {
-            try {
-                const currentUser = await getCurrentUserApi();
-                if (!currentUser) {
-                    router.replace("/login");
-                    return;
-                }
+        Promise.all([
+            listProjectRepositoriesApi(selectedWorkspace.id, selectedProjectId),
+            listTasksApi(selectedWorkspace.id, selectedProjectId),
+        ])
+            .then(([repoList, taskList]) => {
                 if (!mounted) return;
-                setUser(currentUser);
-
-                const [tokenRes, wsList] = await Promise.all([
-                    getCsrfTokenApi(),
-                    listWorkspacesApi(),
-                ]);
-                if (!mounted) return;
-                setCsrfToken(tokenRes.csrf_token);
-                setWorkspaces(wsList);
-
-                if (wsList.length > 0) {
-                    const first = wsList[0];
-                    setSelectedWorkspace(first);
-                    const [pList, rList] = await Promise.all([
-                        listProjectsApi(first.id),
-                        listRemoteRepositoriesApi(first.id, "github").catch(
-                            () => [],
-                        ),
-                    ]);
-                    if (!mounted) return;
-                    setProjects(pList);
-                    setRepos(rList);
-                    if (rList.length > 0) {
-                        setSelectedRepoId(rList[0].remote_id);
-                    }
-                    if (pList.length > 0) {
-                        setSelectedProjectId(pList[0].id);
-                        const taskList = await listTasksApi(
-                            first.id,
-                            pList[0].id,
-                        );
-                        if (!mounted) return;
-                        const completed = taskList.filter(
-                            (t) => t.status === "completed",
-                        );
-                        setTasks(completed);
-                        if (completed.length > 0) {
-                            setSelectedTaskId(completed[0].id);
-                        }
-                    }
-                }
-            } catch (err: unknown) {
-                if (!mounted) return;
-                setErrorMsg(
-                    err instanceof Error
-                        ? err.message
-                        : "Initialization failed",
-                );
-            } finally {
+                setRepos(repoList);
+                setSelectedRepoId(repoList[0]?.id ?? "");
+                const ready = taskList.filter((t: AgentTaskResponse) => t.status === "completed");
+                setTasks(ready);
+                setSelectedTaskId(ready[0]?.id ?? "");
+            })
+            .catch((err: unknown) => {
+                if (mounted) setErrorMsg(err instanceof Error ? err.message : "Failed to load repositories and tasks");
+            })
+            .finally(() => {
                 if (mounted) setLoading(false);
-            }
-        }
-        init();
+            });
         return () => {
             mounted = false;
         };
-    }, [router]);
+    }, [selectedWorkspace, selectedProjectId]);
 
-    const handleWorkspaceChange = async (ws: WorkspaceItem) => {
-        setSelectedWorkspace(ws);
-        try {
-            const [pList, rList] = await Promise.all([
-                listProjectsApi(ws.id),
-                listRemoteRepositoriesApi(ws.id, "github").catch(() => []),
-            ]);
-            setProjects(pList);
-            setRepos(rList);
-            setSelectedRepoId(rList.length > 0 ? rList[0].remote_id : "");
-            if (pList.length > 0) {
-                setSelectedProjectId(pList[0].id);
-                const taskList = await listTasksApi(ws.id, pList[0].id);
-                const completed = taskList.filter(
-                    (t) => t.status === "completed",
-                );
-                setTasks(completed);
-                setSelectedTaskId(completed.length > 0 ? completed[0].id : "");
-            } else {
-                setSelectedProjectId("");
-                setTasks([]);
-                setSelectedTaskId("");
-            }
-            setReviewSummary(null);
-            setCreatedPR(null);
-        } catch (err: unknown) {
-            setErrorMsg(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to switch workspace",
-            );
-        }
-    };
 
     const handleFetchReview = async () => {
         if (
@@ -252,14 +167,7 @@ export default function PullRequestsPage() {
     };
 
     return (
-        <AppShell
-            user={user || ({ id: "", email: "", name: "" } as UserProfile)}
-            workspaces={workspaces}
-            currentWorkspace={selectedWorkspace}
-            onSelectWorkspace={handleWorkspaceChange}
-            onOpenCreateWorkspace={() => {}}
-            csrfToken={csrfToken}
-        >
+        <>
             <div className="p-6 max-w-6xl mx-auto space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight text-white">
@@ -333,8 +241,8 @@ export default function PullRequestsPage() {
                                     ) : (
                                         repos.map((r) => (
                                             <option
-                                                key={r.remote_id}
-                                                value={r.remote_id}
+                                                key={r.id}
+                                                value={r.id}
                                             >
                                                 {r.full_name} (
                                                 {r.default_branch})
@@ -599,6 +507,6 @@ export default function PullRequestsPage() {
                     </div>
                 )}
             </div>
-        </AppShell>
+        </>
     );
 }

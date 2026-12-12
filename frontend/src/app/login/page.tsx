@@ -1,20 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import {
   loginApi,
   initGoogleOAuthLoginApi,
   initGitHubOAuthLoginApi,
 } from "../lib/auth";
+import { NEXT_PATH_KEY, safeNextPath } from "../lib/navigation";
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const params = useSearchParams();
+  const nextPath = safeNextPath(params.get("next"));
+  const notice = params.get("expired")
+    ? "Your session expired. Sign in again to continue."
+    : params.get("registered")
+      ? "Account created. Sign in to continue."
+      : null;
+
+  useEffect(() => {
+    // Kept for the OAuth round trip, which returns to /auth/<provider>/callback.
+    sessionStorage.setItem(NEXT_PATH_KEY, nextPath);
+  }, [nextPath]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +43,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await loginApi({ email, password });
-      router.push("/dashboard");
+      router.push(nextPath);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -61,6 +82,14 @@ export default function LoginPage() {
         </div>
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 space-y-5">
+          {notice && !error && (
+            <div
+              role="status"
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-200"
+            >
+              {notice}
+            </div>
+          )}
           {error && (
             <div
               role="alert"
@@ -125,6 +154,7 @@ export default function LoginPage() {
               <input
                 id="login-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -143,6 +173,7 @@ export default function LoginPage() {
               <input
                 id="login-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

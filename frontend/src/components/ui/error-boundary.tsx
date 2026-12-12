@@ -41,7 +41,7 @@ export class ErrorBoundary extends React.Component<
             }
 
             return (
-                <div className="min-h-[400px] flex flex-col items-center justify-center p-6 text-center bg-slate-900/40 rounded-xl border border-slate-800 m-6">
+                <div className="min-h-[400px] flex flex-col items-center justify-center p-6 text-center bg-zinc-900/40 rounded-xl border border-zinc-800 m-6">
                     <div className="h-12 w-12 rounded-full bg-rose-950/60 border border-rose-800/60 flex items-center justify-center text-rose-400 mb-4">
                         <svg
                             className="w-6 h-6"
@@ -57,10 +57,10 @@ export class ErrorBoundary extends React.Component<
                             />
                         </svg>
                     </div>
-                    <h2 className="text-lg font-bold text-slate-100 mb-1">
+                    <h2 className="text-lg font-bold text-zinc-100 mb-1">
                         Component Rendering Error
                     </h2>
-                    <p className="text-xs text-slate-400 max-w-md mb-4">
+                    <p className="text-xs text-zinc-400 max-w-md mb-4">
                         {this.state.error?.message ||
                             "An unexpected error occurred while rendering this view."}
                     </p>

@@ -291,7 +291,7 @@ export default function Home() {
             <Link href="/register" className="hover:text-zinc-300">
               Register
             </Link>
-            <Link href="/dashboard" className="hover:text-zinc-300">
+            <Link href="/chat" className="hover:text-zinc-300">
               Dashboard
             </Link>
           </div>

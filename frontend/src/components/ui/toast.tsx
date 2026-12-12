@@ -11,7 +11,7 @@ export interface ToastProps {
  */
 export function Toast({ message, variant = "info", onDismiss }: ToastProps) {
     const styles = {
-        info: "bg-slate-900 border-slate-700 text-slate-200",
+        info: "bg-zinc-900 border-zinc-700 text-zinc-200",
         success: "bg-emerald-950/90 border-emerald-800 text-emerald-200",
         error: "bg-red-950/90 border-red-800 text-red-200",
     }[variant];
@@ -27,7 +27,7 @@ export function Toast({ message, variant = "info", onDismiss }: ToastProps) {
                 <button
                     type="button"
                     onClick={onDismiss}
-                    className="text-slate-400 hover:text-white"
+                    className="text-zinc-400 hover:text-white"
                     aria-label="Dismiss notification"
                 >
                     ✕
