@@ -130,7 +130,8 @@ mock AI provider. No live external provider (Google, GitHub, Linear, Gemini) was
 | Security | Headers, rate limiting, CSRF on all session writes, log redaction | Implemented | `core/security_middleware.py`, `api/deps.py`, `core/logging.py`; `test_security_hardening.py`, `test_csrf_coverage.py`. Rate limiting relies on a trusted-proxy setting in production. |
 | Privacy | Workspace export and purge | Implemented | `services/privacy.py`; `test_security_hardening.py`; Settings → Data |
 | Quality | End-to-end journeys and cross-tenant denial | Implemented | `test_e2e_journeys_postgres.py` (runs in CI with PostgreSQL) |
-| Frontend | App shell, auth pages, navigation, command menu | Implemented | `(app)/layout.tsx`, `app-shell.tsx`, `command-palette.tsx`. Developer tool pages are only checked by lint, typecheck and build. |
+| Frontend | App shell, auth pages, navigation, command menu | Implemented | `(app)/layout.tsx`, `app-shell.tsx`, `command-palette.tsx`. Developer tool pages were reviewed in a browser but not exercised with a connected repository. |
+| Frontend | Branding: logo, app icons, link previews, page titles, 404 and error pages | Implemented | `components/brand/logo.tsx`, `app/icon.svg`, `apple-icon.tsx`, `opengraph-image.tsx`, `manifest.ts`, `not-found.tsx`, `error.tsx`; checked in a browser against the production image |
 | Frontend | Client data cache and hover prefetch | Implemented | `app/lib/query-cache.ts`, `use-query.ts`, `queries.ts`; `query-cache.test.ts` |
 | Frontend | Automated tests | Partial | 26 unit tests for pure modules. No component or end-to-end browser tests. |
 | Infra | Docker Compose, CI, Render and Vercel config | Implemented | Images built and the Compose stack run locally. CI is defined but has not run on GitHub. |
