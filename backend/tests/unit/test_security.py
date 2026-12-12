@@ -1,5 +1,7 @@
 """Unit tests for cryptographic security utilities: PBKDF2 hashing, session tokens, and CSRF."""
 
+import hashlib
+
 from kontexa.core.security import (
     generate_csrf_token,
     generate_session_token,
@@ -18,12 +20,21 @@ def test_password_hashing_and_verification() -> None:
 
     # Different salts must yield different hashes
     assert hash1 != hash2
-    assert hash1.startswith("pbkdf2:sha256:100000:")
+    assert hash1.startswith("pbkdf2:sha256:600000:")
 
     # Accurate verification
     assert verify_password(password, hash1) is True
     assert verify_password(password, hash2) is True
     assert verify_password("WrongPassword!", hash1) is False
+
+
+def test_hashes_with_older_iteration_counts_still_verify() -> None:
+    """Stored hashes carry their own iteration count, so raising the default keeps old logins."""
+    salt = bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", b"OldPassword1!", salt, 100_000)
+    legacy = f"pbkdf2:sha256:100000:{salt.hex()}:{digest.hex()}"
+    assert verify_password("OldPassword1!", legacy) is True
+    assert verify_password("wrong", legacy) is False
 
 
 def test_password_verification_fails_gracefully_on_malformed_hash() -> None:

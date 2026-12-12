@@ -265,6 +265,39 @@ async def test_login_fails_with_invalid_credentials(
 
 
 @pytest.mark.asyncio
+async def test_login_hides_unknown_and_deactivated_accounts(
+    auth_app: object, mock_db: InMemoryAuthDatabase
+) -> None:
+    """Unknown emails and deactivated accounts with a wrong password get the generic error."""
+    mock_db.add(
+        User(
+            id=uuid.uuid4(),
+            email="dora@example.com",
+            name="Dora",
+            password_hash=hash_password("RightPassword1!"),
+            is_active=False,
+        )
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]
+        unknown = await client.post(
+            "/api/v1/auth/login", json={"email": "nobody@example.com", "password": "Whatever1!"}
+        )
+        inactive_wrong = await client.post(
+            "/api/v1/auth/login", json={"email": "dora@example.com", "password": "Wrong1234!"}
+        )
+        inactive_right = await client.post(
+            "/api/v1/auth/login", json={"email": "dora@example.com", "password": "RightPassword1!"}
+        )
+
+    for response in (unknown, inactive_wrong):
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Invalid email or password."
+    assert inactive_right.status_code == 401
+    assert "deactivated" in inactive_right.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_me_endpoint_requires_authentication(auth_app: object) -> None:
     """Verify GET /api/v1/auth/me rejects unauthenticated requests with 401."""
     async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://test") as client:  # type: ignore[arg-type]

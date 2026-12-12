@@ -11,9 +11,10 @@ import time
 import urllib.parse
 from typing import Any
 
-# Argon2 / PBKDF2 standard parameters
+# PBKDF2 parameters (OWASP 2023 guidance for PBKDF2-HMAC-SHA256). Hashes store their own
+# iteration count, so older hashes with fewer iterations still verify.
 PBKDF2_ALGORITHM = "sha256"
-PBKDF2_ITERATIONS = 100_000
+PBKDF2_ITERATIONS = 600_000
 SALT_BYTES = 16
 
 
