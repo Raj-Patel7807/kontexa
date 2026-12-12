@@ -11,8 +11,13 @@ import {
 import { queries } from "@/app/lib/queries";
 import { useQuery } from "@/app/lib/use-query";
 import { RepositoriesPanel } from "@/components/connections/repositories-panel";
-import { Alert, Badge, Button, ConfirmDialog, Skeleton } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmDialog, GitHubIcon, LayersIcon, LockIcon, PageHeader, PlugIcon, Skeleton, useToast } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace-provider";
+
+const ICONS: Record<string, React.ReactNode> = {
+    github: <GitHubIcon className="h-5 w-5" />,
+    linear: <LayersIcon className="h-5 w-5" />,
+};
 
 const DESCRIPTIONS: Record<string, string> = {
     github: "Index repositories, search code and open draft pull requests.",
@@ -28,6 +33,7 @@ function connectError(err: unknown, name: string): string {
 
 export default function ConnectionsPage() {
     const { workspace, project, hasRole } = useWorkspace();
+    const notify = useToast();
     const isAdmin = hasRole("admin");
     const canWrite = hasRole("member");
     const workspaceId = workspace?.id;
@@ -59,6 +65,7 @@ export default function ConnectionsPage() {
         try {
             await disconnectConnectorApi(workspaceId, disconnecting.provider);
             await load();
+            notify(`${disconnecting.name} disconnected.`);
         } catch (err) {
             setCardError({ provider: disconnecting.provider, text: errorMessage(err) });
         } finally {
@@ -69,28 +76,36 @@ export default function ConnectionsPage() {
     const github = connectors?.find((c) => c.provider === "github");
 
     return (
-        <div className="mx-auto w-full max-w-4xl space-y-8 p-4 md:p-6">
-            <header>
-                <h1 className="text-xl font-semibold">Connections</h1>
-                <p className="text-sm text-zinc-400">
-                    Connect tools for {workspace?.name}. Tokens are stored encrypted on the server and never sent to the browser.
-                </p>
-            </header>
+        <div className="mx-auto w-full max-w-4xl space-y-8 p-4 md:p-8">
+            <PageHeader title="Connections" description={`Connect the tools ${workspace?.name ?? "your workspace"} works in.`} />
+            <p className="-mt-4 flex items-center gap-2 text-xs text-zinc-500">
+                <LockIcon className="h-3.5 w-3.5" />
+                Tokens are stored encrypted on the server and never sent to the browser.
+            </p>
 
             {error && <Alert onRetry={() => void load()}>{error}</Alert>}
 
             <section aria-label="Integrations" className="grid gap-3 sm:grid-cols-2">
                 {connectors === null
-                    ? [0, 1].map((i) => <Skeleton key={i} className="h-36 w-full" />)
+                    ? [0, 1].map((i) => <Skeleton key={i} className="h-44 w-full rounded-xl" />)
                     : connectors.map((c) => (
-                          <article key={c.provider} className="flex flex-col rounded-xl border border-zinc-800 bg-surface p-4">
-                              <div className="flex items-center justify-between">
-                                  <h2 className="text-sm font-semibold">{c.name}</h2>
+                          <article
+                              key={c.provider}
+                              className="flex flex-col rounded-xl border border-white/[0.07] bg-surface/80 p-5 shadow-card transition-colors hover:border-white/15 animate-slide-up"
+                          >
+                              <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3">
+                                      <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-100">
+                                          {ICONS[c.provider] ?? <PlugIcon className="h-5 w-5" />}
+                                      </span>
+                                      <h2 className="text-sm font-semibold">{c.name}</h2>
+                                  </div>
                                   <Badge variant={c.is_connected ? "success" : "default"}>
-                                      {c.is_connected ? "connected" : "not connected"}
+                                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${c.is_connected ? "bg-emerald-400" : "bg-zinc-500"}`} />
+                                      {c.is_connected ? "Connected" : "Not connected"}
                                   </Badge>
                               </div>
-                              <p className="mt-1 flex-1 text-sm text-zinc-400">{DESCRIPTIONS[c.provider] ?? c.capabilities.join(", ")}</p>
+                              <p className="mt-3 flex-1 text-sm text-zinc-400">{DESCRIPTIONS[c.provider] ?? c.capabilities.join(", ")}</p>
                               {c.is_connected && (
                                   <p className="mt-2 text-xs text-zinc-500">
                                       {c.metadata.account_login ? `As ${c.metadata.account_login}` : "Connected"}
@@ -102,7 +117,7 @@ export default function ConnectionsPage() {
                                       {cardError.text}
                                   </Alert>
                               )}
-                              <div className="mt-3">
+                              <div className="mt-4">
                                   {c.is_connected ? (
                                       <Button variant="outline" size="sm" disabled={!isAdmin} title={isAdmin ? undefined : "Only workspace admins can disconnect"} onClick={() => setDisconnecting(c)}>
                                           Disconnect

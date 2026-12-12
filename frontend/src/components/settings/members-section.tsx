@@ -15,7 +15,8 @@ import { Alert, Button, ConfirmDialog, Skeleton } from "@/components/ui";
 const ROLES = ["viewer", "member", "admin", "owner"] as const;
 const ROLE_HELP = "Viewers read; members chat, add documents and run tools; admins manage members and connections; owners can delete the workspace.";
 
-const fieldClass = "rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none";
+const fieldClass =
+    "h-9 rounded-lg border border-white/[0.08] bg-zinc-900/70 px-2.5 text-sm transition-colors hover:border-white/15 focus:border-indigo-500/80 focus:outline-none";
 
 export function MembersSection({
     workspaceId,
@@ -100,17 +101,25 @@ export function MembersSection({
             {members === null ? (
                 <Skeleton className="h-20 w-full" />
             ) : (
-                <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+                <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07]">
                     {members.map((m) => {
                         const isSelf = m.user_id === currentUserId;
                         const editable = isAdmin && !isSelf && (m.role !== "owner" || isOwner);
                         return (
-                            <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                                <div className="min-w-0">
+                            <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 p-3 transition-colors hover:bg-white/[0.02]">
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <span
+                                        aria-hidden="true"
+                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-zinc-600 to-zinc-800 text-xs font-semibold text-white ring-1 ring-white/10"
+                                    >
+                                        {(m.name?.[0] || m.email[0] || "?").toUpperCase()}
+                                    </span>
+                                    <div className="min-w-0">
                                     <p className="truncate text-sm">
                                         {m.name || m.email} {isSelf && <span className="text-xs text-zinc-500">(you)</span>}
                                     </p>
                                     <p className="truncate text-xs text-zinc-500">{m.email}</p>
+                                    </div>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <label className="sr-only" htmlFor={`role-${m.user_id}`}>

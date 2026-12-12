@@ -4,25 +4,40 @@ import * as React from "react";
 import { errorMessage } from "@/app/lib/api";
 import { exportWorkspaceApi, purgeWorkspaceApi, updateWorkspaceApi } from "@/app/lib/workspaces";
 import { MembersSection } from "@/components/settings/members-section";
-import { Alert, Button, Input, Modal } from "@/components/ui";
+import { Alert, Badge, Button, Card, Input, Modal, PageHeader, useToast } from "@/components/ui";
 import { useWorkspace } from "@/components/workspace-provider";
 
-function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: React.ReactNode }) {
+function Section({
+    id,
+    title,
+    description,
+    danger = false,
+    children,
+}: {
+    id: string;
+    title: string;
+    description?: string;
+    danger?: boolean;
+    children: React.ReactNode;
+}) {
     return (
-        <section aria-labelledby={id} className="space-y-3 border-t border-zinc-800 pt-6 first:border-0 first:pt-0">
-            <div>
-                <h2 id={id} className="text-base font-semibold">
-                    {title}
-                </h2>
-                {description && <p className="text-sm text-zinc-400">{description}</p>}
-            </div>
-            {children}
-        </section>
+        <Card className={`p-5 md:p-6 ${danger ? "border-rose-500/20 bg-rose-500/[0.02]" : ""}`}>
+            <section aria-labelledby={id} className="space-y-4">
+                <div>
+                    <h2 id={id} className={`text-base font-semibold ${danger ? "text-rose-200" : ""}`}>
+                        {title}
+                    </h2>
+                    {description && <p className="mt-0.5 text-sm text-zinc-400">{description}</p>}
+                </div>
+                {children}
+            </section>
+        </Card>
     );
 }
 
 export default function SettingsPage() {
     const ws = useWorkspace();
+    const notify = useToast();
     const workspace = ws.workspace;
     const isAdmin = ws.hasRole("admin");
     const isOwner = ws.hasRole("owner");
@@ -45,7 +60,7 @@ export default function SettingsPage() {
         setMessage(null);
         try {
             ws.renameWorkspace(await updateWorkspaceApi(workspace.id, { name: name.trim() }));
-            setMessage({ variant: "success", text: "Workspace renamed." });
+            notify("Workspace renamed.");
         } catch (err) {
             setMessage({ variant: "error", text: errorMessage(err) });
         } finally {
@@ -59,6 +74,7 @@ export default function SettingsPage() {
         setMessage(null);
         try {
             await ws.createProject(projectName.trim(), projectDesc.trim() || undefined);
+            notify(`Project “${projectName.trim()}” created.`);
             setProjectName("");
             setProjectDesc("");
         } catch (err) {
@@ -79,6 +95,7 @@ export default function SettingsPage() {
             link.download = `kontexa-${workspace.slug}-export.json`;
             link.click();
             URL.revokeObjectURL(url);
+            notify("Export downloaded.");
         } catch (err) {
             setMessage({ variant: "error", text: errorMessage(err) });
         } finally {
@@ -99,13 +116,12 @@ export default function SettingsPage() {
     };
 
     return (
-        <div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
-            <header>
-                <h1 className="text-xl font-semibold">Settings</h1>
-                <p className="text-sm text-zinc-400">
-                    {workspace.name} · your role: {workspace.current_user_role}
-                </p>
-            </header>
+        <div className="mx-auto w-full max-w-3xl space-y-5 p-4 md:p-8">
+            <PageHeader
+                title="Settings"
+                description={`Manage ${workspace.name}, its projects and members.`}
+                actions={<Badge variant="info" className="capitalize">{workspace.current_user_role}</Badge>}
+            />
             {message && (
                 <Alert variant={message.variant} onDismiss={() => setMessage(null)}>
                     {message.text}
@@ -131,15 +147,15 @@ export default function SettingsPage() {
                 {ws.projects.length === 0 ? (
                     <p className="text-sm text-zinc-500">No projects yet.</p>
                 ) : (
-                    <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+                    <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07]">
                         {ws.projects.map((p) => (
-                            <li key={p.id} className="flex items-center justify-between gap-2 p-3">
+                            <li key={p.id} className="flex items-center justify-between gap-2 p-3 transition-colors hover:bg-white/[0.02]">
                                 <div className="min-w-0">
                                     <p className="truncate text-sm">{p.name}</p>
                                     {p.description && <p className="truncate text-xs text-zinc-500">{p.description}</p>}
                                 </div>
                                 {ws.project?.id === p.id ? (
-                                    <span className="text-xs text-zinc-500">Current</span>
+                                    <Badge variant="success">Current</Badge>
                                 ) : (
                                     <Button variant="ghost" size="sm" onClick={() => ws.selectProject(p.id)}>
                                         Switch to
@@ -160,9 +176,9 @@ export default function SettingsPage() {
                 )}
             </Section>
 
-            <div className="border-t border-zinc-800 pt-6">
+            <Card className="p-5 md:p-6">
                 <MembersSection workspaceId={workspace.id} currentUserId={ws.user.id} isAdmin={isAdmin} isOwner={isOwner} onLeft={ws.reloadSession} />
-            </div>
+            </Card>
 
             <Section id="account-heading" title="Account">
                 <dl className="grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
@@ -177,14 +193,20 @@ export default function SettingsPage() {
             </Section>
 
             <Section id="data-heading" title="Data" description="Exports contain workspace metadata, projects, repositories and the audit log. They never include tokens or secrets.">
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={exportData} isLoading={exporting} disabled={!isAdmin} title={isAdmin ? undefined : "Only admins can export"}>
-                        Export workspace data
-                    </Button>
-                    <Button variant="danger" size="sm" onClick={() => setPurgeOpen(true)} disabled={!isOwner} title={isOwner ? undefined : "Only owners can delete the workspace"}>
-                        Delete workspace
-                    </Button>
-                </div>
+                <Button variant="outline" size="sm" onClick={exportData} isLoading={exporting} disabled={!isAdmin} title={isAdmin ? undefined : "Only admins can export"}>
+                    Export workspace data
+                </Button>
+            </Section>
+
+            <Section
+                id="danger-heading"
+                title="Danger zone"
+                description="Deleting the workspace removes its projects and repositories, wipes connector tokens and revokes every member's access."
+                danger
+            >
+                <Button variant="danger" size="sm" onClick={() => setPurgeOpen(true)} disabled={!isOwner} title={isOwner ? undefined : "Only owners can delete the workspace"}>
+                    Delete workspace
+                </Button>
             </Section>
 
             <Modal

@@ -173,7 +173,7 @@ export default function PullRequestsPage() {
                     <h1 className="text-2xl font-bold tracking-tight text-white">
                         GitHub Pull Request Review
                     </h1>
-                    <p className="text-sm text-slate-400 mt-1">
+                    <p className="text-sm text-zinc-400 mt-1">
                         Gated review and draft PR creation for verified agent
                         task patches. Automatic merging is strictly prohibited.
                     </p>
@@ -193,23 +193,23 @@ export default function PullRequestsPage() {
 
                 {loading ? (
                     <div className="space-y-4">
-                        <Skeleton className="h-10 w-full bg-slate-800" />
-                        <Skeleton className="h-64 w-full bg-slate-800" />
+                        <Skeleton className="h-10 w-full bg-zinc-800" />
+                        <Skeleton className="h-64 w-full bg-zinc-800" />
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Selection Form */}
-                        <div className="lg:col-span-1 space-y-4 bg-slate-900 border border-slate-800 rounded-xl p-5">
+                        <div className="lg:col-span-1 space-y-4 bg-zinc-900 border border-zinc-800 rounded-xl p-5">
                             <h2 className="text-base font-semibold text-white">
                                 Select Verified Task
                             </h2>
 
                             <div>
-                                <label className="text-xs font-medium text-slate-400 block mb-1">
+                                <label className="text-xs font-medium text-zinc-400 block mb-1">
                                     Project
                                 </label>
                                 <select
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200"
                                     value={selectedProjectId}
                                     onChange={(e) =>
                                         setSelectedProjectId(e.target.value)
@@ -224,11 +224,11 @@ export default function PullRequestsPage() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium text-slate-400 block mb-1">
+                                <label className="text-xs font-medium text-zinc-400 block mb-1">
                                     Target Repository
                                 </label>
                                 <select
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200"
                                     value={selectedRepoId}
                                     onChange={(e) =>
                                         setSelectedRepoId(e.target.value)
@@ -253,11 +253,11 @@ export default function PullRequestsPage() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium text-slate-400 block mb-1">
+                                <label className="text-xs font-medium text-zinc-400 block mb-1">
                                     Completed Task
                                 </label>
                                 <select
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200"
                                     value={selectedTaskId}
                                     onChange={(e) =>
                                         setSelectedTaskId(e.target.value)
@@ -297,13 +297,13 @@ export default function PullRequestsPage() {
                         {/* Review and Approval Panel */}
                         <div className="lg:col-span-2 space-y-4">
                             {reviewSummary ? (
-                                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-                                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
+                                    <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                                         <div>
                                             <h2 className="text-base font-semibold text-white">
                                                 Pre-Flight Review
                                             </h2>
-                                            <p className="text-xs text-slate-400 mt-0.5">
+                                            <p className="text-xs text-zinc-400 mt-0.5">
                                                 {
                                                     reviewSummary.repository_full_name
                                                 }
@@ -336,16 +336,16 @@ export default function PullRequestsPage() {
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-4 text-xs">
-                                        <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-                                            <span className="text-slate-400 block mb-1">
+                                        <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800/80">
+                                            <span className="text-zinc-400 block mb-1">
                                                 Base Branch
                                             </span>
-                                            <span className="font-mono text-slate-200">
+                                            <span className="font-mono text-zinc-200">
                                                 {reviewSummary.base_branch}
                                             </span>
                                         </div>
-                                        <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-                                            <span className="text-slate-400 block mb-1">
+                                        <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800/80">
+                                            <span className="text-zinc-400 block mb-1">
                                                 Proposed Branch
                                             </span>
                                             <span className="font-mono text-indigo-400">
@@ -356,7 +356,7 @@ export default function PullRequestsPage() {
 
                                     {/* Changed Files */}
                                     <div>
-                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
                                             Changed Files (
                                             {reviewSummary.changed_files.length}
                                             )
@@ -366,7 +366,7 @@ export default function PullRequestsPage() {
                                                 (f, i) => (
                                                     <span
                                                         key={i}
-                                                        className="px-2.5 py-1 rounded bg-slate-950 border border-slate-800 font-mono text-xs text-slate-300"
+                                                        className="px-2.5 py-1 rounded bg-zinc-950 border border-zinc-800 font-mono text-xs text-zinc-300"
                                                     >
                                                         {f}
                                                     </span>
@@ -377,10 +377,10 @@ export default function PullRequestsPage() {
 
                                     {/* Unified Diff */}
                                     <div>
-                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
                                             Unified Diff
                                         </h3>
-                                        <div className="bg-slate-950 border border-slate-800/80 rounded-lg p-3 overflow-x-auto max-h-64 font-mono text-xs text-slate-300 whitespace-pre">
+                                        <div className="bg-zinc-950 border border-zinc-800/80 rounded-lg p-3 overflow-x-auto max-h-64 font-mono text-xs text-zinc-300 whitespace-pre">
                                             {reviewSummary.unified_diff ||
                                                 "No diff available."}
                                         </div>
@@ -389,15 +389,15 @@ export default function PullRequestsPage() {
                                     {/* Form to submit draft PR */}
                                     <form
                                         onSubmit={handleCreateDraftPR}
-                                        className="space-y-4 pt-2 border-t border-slate-800"
+                                        className="space-y-4 pt-2 border-t border-zinc-800"
                                     >
                                         <div>
-                                            <label className="text-xs font-medium text-slate-400 block mb-1">
+                                            <label className="text-xs font-medium text-zinc-400 block mb-1">
                                                 PR Title
                                             </label>
                                             <input
                                                 type="text"
-                                                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono"
+                                                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 font-mono"
                                                 value={prTitle}
                                                 onChange={(e) =>
                                                     setPrTitle(e.target.value)
@@ -406,12 +406,12 @@ export default function PullRequestsPage() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="text-xs font-medium text-slate-400 block mb-1">
+                                            <label className="text-xs font-medium text-zinc-400 block mb-1">
                                                 PR Body
                                             </label>
                                             <textarea
                                                 rows={4}
-                                                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono"
+                                                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200 font-mono"
                                                 value={prBody}
                                                 onChange={(e) =>
                                                     setPrBody(e.target.value)
@@ -440,7 +440,7 @@ export default function PullRequestsPage() {
                                     </form>
                                 </div>
                             ) : (
-                                <div className="bg-slate-900 border border-slate-800 rounded-xl p-10 text-center text-slate-400">
+                                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-10 text-center text-zinc-400">
                                     <p className="text-sm">
                                         Select a task and repository, then click
                                         Review Changes & Diff to inspect the
@@ -464,7 +464,7 @@ export default function PullRequestsPage() {
                                             {createdPR.state}
                                         </Badge>
                                     </div>
-                                    <p className="text-xs text-slate-300">
+                                    <p className="text-xs text-zinc-300">
                                         Pull request has been created in draft
                                         status on repository{" "}
                                         <strong>
@@ -495,7 +495,7 @@ export default function PullRequestsPage() {
                                             </svg>
                                         </a>
                                         {createdPR.audit_id && (
-                                            <span className="text-xs text-slate-400 font-mono">
+                                            <span className="text-xs text-zinc-400 font-mono">
                                                 Audit Log ID:{" "}
                                                 {createdPR.audit_id}
                                             </span>

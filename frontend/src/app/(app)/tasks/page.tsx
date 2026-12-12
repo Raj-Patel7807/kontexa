@@ -178,7 +178,7 @@ export default function AgentTasksPage() {
                 return (
                     <Badge
                         variant="default"
-                        className="text-[10px] bg-slate-800 text-slate-300"
+                        className="text-[10px] bg-zinc-800 text-zinc-300"
                     >
                         {status.toUpperCase()}
                     </Badge>
@@ -190,7 +190,7 @@ export default function AgentTasksPage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
                     <div>
                         <h1 className="text-2xl font-bold text-white flex items-center gap-2">
                             <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
@@ -198,7 +198,7 @@ export default function AgentTasksPage() {
                             </span>
                             Agent Tasks &amp; Isolated Execution
                         </h1>
-                        <p className="text-sm text-slate-400 mt-1">
+                        <p className="text-sm text-zinc-400 mt-1">
                             Gated development tasks: structured planning,
                             immutable hash approvals, sandboxed test
                             verification, and repair loops.
@@ -206,7 +206,7 @@ export default function AgentTasksPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                             Project:
                         </label>
                         <select
@@ -220,7 +220,7 @@ export default function AgentTasksPage() {
                                     );
                             }}
                             disabled={projects.length === 0}
-                            className="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
+                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
                         >
                             {projects.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -263,13 +263,13 @@ export default function AgentTasksPage() {
                     <div className="space-y-6">
                         <form
                             onSubmit={handlePlanTask}
-                            className="p-4 bg-slate-900/60 border border-slate-800 rounded-xl space-y-3"
+                            className="p-4 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-3"
                         >
-                            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                            <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
                                 Plan New Development Task
                             </h2>
                             <div>
-                                <label className="block text-xs text-slate-400 mb-1">
+                                <label className="block text-xs text-zinc-400 mb-1">
                                     Task Goal *
                                 </label>
                                 <textarea
@@ -280,11 +280,11 @@ export default function AgentTasksPage() {
                                     placeholder="e.g. Add rate-limiting middleware to auth routes and verify with test suite"
                                     rows={3}
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs text-slate-400 mb-1">
+                                <label className="block text-xs text-zinc-400 mb-1">
                                     Target File
                                 </label>
                                 <input
@@ -294,11 +294,11 @@ export default function AgentTasksPage() {
                                         setTargetFile(e.target.value)
                                     }
                                     placeholder="src/auth.py"
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs text-slate-400 mb-1">
+                                <label className="block text-xs text-zinc-400 mb-1">
                                     Test Command
                                 </label>
                                 <input
@@ -308,7 +308,7 @@ export default function AgentTasksPage() {
                                         setTestCommand(e.target.value)
                                     }
                                     placeholder="pytest tests/"
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 font-mono focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                             <Button
@@ -324,7 +324,7 @@ export default function AgentTasksPage() {
 
                         {/* Task History */}
                         <div className="space-y-2">
-                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                 Tasks ({tasks.length})
                             </h3>
                             <div className="space-y-2">
@@ -335,11 +335,11 @@ export default function AgentTasksPage() {
                                         className={`w-full text-left p-3 rounded-xl border transition-all space-y-1.5 ${
                                             selectedTask?.id === t.id
                                                 ? "bg-indigo-950/40 border-indigo-500/80 shadow-sm"
-                                                : "bg-slate-900/40 border-slate-800 hover:border-slate-700"
+                                                : "bg-zinc-900/40 border-zinc-800 hover:border-zinc-700"
                                         }`}
                                     >
                                         <div className="flex items-center justify-between">
-                                            <span className="font-mono text-[11px] text-slate-400">
+                                            <span className="font-mono text-[11px] text-zinc-400">
                                                 {t.id.slice(0, 8)}
                                             </span>
                                             {getStatusBadge(t.status)}
@@ -356,10 +356,10 @@ export default function AgentTasksPage() {
                     {/* Right Column: Active Task Details, Plan, and Sandboxed Verification */}
                     <div className="lg:col-span-2 space-y-6">
                         {selectedTask ? (
-                            <div className="p-5 bg-slate-900/60 border border-slate-800 rounded-xl space-y-5">
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                            <div className="p-5 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                                     <div>
-                                        <span className="text-[10px] font-mono text-slate-500">
+                                        <span className="text-[10px] font-mono text-zinc-500">
                                             TASK {selectedTask.id}
                                         </span>
                                         <h2 className="text-base font-bold text-white mt-0.5">
@@ -370,29 +370,29 @@ export default function AgentTasksPage() {
                                 </div>
 
                                 {/* Plan Hash & Safety Banner */}
-                                <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg space-y-1.5 text-xs font-mono">
+                                <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-lg space-y-1.5 text-xs font-mono">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-slate-400">
+                                        <span className="text-zinc-400">
                                             Immutable Plan Hash:
                                         </span>
                                         <span className="text-indigo-400 select-all">
                                             {selectedTask.plan.plan_hash}
                                         </span>
                                     </div>
-                                    <div className="flex items-center justify-between text-slate-400">
+                                    <div className="flex items-center justify-between text-zinc-400">
                                         <span>Test Command:</span>
-                                        <span className="text-slate-200">
+                                        <span className="text-zinc-200">
                                             {selectedTask.plan.test_command}
                                         </span>
                                     </div>
-                                    <div className="text-[11px] text-slate-500 pt-1">
+                                    <div className="text-[11px] text-zinc-500 pt-1">
                                         🛡️ {selectedTask.plan.safety_notes}
                                     </div>
                                 </div>
 
                                 {/* Planned Steps */}
                                 <div className="space-y-2">
-                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                         Structured Execution Plan (
                                         {selectedTask.plan.steps.length} steps)
                                     </h3>
@@ -400,18 +400,18 @@ export default function AgentTasksPage() {
                                         {selectedTask.plan.steps.map((st) => (
                                             <div
                                                 key={st.step_number}
-                                                className="p-2.5 bg-slate-950/60 border border-slate-800/80 rounded-lg text-xs space-y-1"
+                                                className="p-2.5 bg-zinc-950/60 border border-zinc-800/80 rounded-lg text-xs space-y-1"
                                             >
                                                 <div className="flex items-center justify-between font-semibold text-white">
                                                     <span>
                                                         {st.step_number}.{" "}
                                                         {st.title}
                                                     </span>
-                                                    <span className="text-[10px] font-mono bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded">
+                                                    <span className="text-[10px] font-mono bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded">
                                                         {st.risk_level} risk
                                                     </span>
                                                 </div>
-                                                <p className="text-slate-400">
+                                                <p className="text-zinc-400">
                                                     {st.description}
                                                 </p>
                                             </div>
@@ -426,7 +426,7 @@ export default function AgentTasksPage() {
                                             <div className="text-xs font-semibold text-white">
                                                 Human Verification Gate
                                             </div>
-                                            <div className="text-[11px] text-slate-400">
+                                            <div className="text-[11px] text-zinc-400">
                                                 Approve immutable plan hash to
                                                 authorize execution in isolated
                                                 runner.
@@ -452,14 +452,14 @@ export default function AgentTasksPage() {
                                 {selectedTask.test_runs.length > 0 && (
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                                 Sandbox Test Outcomes &amp;
                                                 Repair Attempts (
                                                 {selectedTask.test_runs.length})
                                             </h3>
                                             <Badge
                                                 variant="default"
-                                                className="text-[10px] bg-slate-800 text-slate-300"
+                                                className="text-[10px] bg-zinc-800 text-zinc-300"
                                             >
                                                 repairs used:{" "}
                                                 {
@@ -472,7 +472,7 @@ export default function AgentTasksPage() {
                                                 (tr, idx) => (
                                                     <div
                                                         key={idx}
-                                                        className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono space-y-1"
+                                                        className="p-3 bg-zinc-950 border border-zinc-800 rounded-lg text-xs font-mono space-y-1"
                                                     >
                                                         <div className="flex items-center justify-between">
                                                             <span className="text-indigo-300">
@@ -494,7 +494,7 @@ export default function AgentTasksPage() {
                                                                     : `EXIT ${tr.exit_code}`}
                                                             </span>
                                                         </div>
-                                                        <pre className="text-[11px] text-slate-400 overflow-x-auto max-h-24">
+                                                        <pre className="text-[11px] text-zinc-400 overflow-x-auto max-h-24">
                                                             <code>
                                                                 {tr.stdout ||
                                                                     tr.stderr}
@@ -511,7 +511,7 @@ export default function AgentTasksPage() {
                                 {selectedTask.patches.length > 0 && (
                                     <div className="space-y-3">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                                 Generated Patches (
                                                 {selectedTask.patches.length}{" "}
                                                 files)
@@ -528,12 +528,12 @@ export default function AgentTasksPage() {
                                         {selectedTask.patches.map((p, idx) => (
                                             <div
                                                 key={idx}
-                                                className="p-3 bg-slate-950 border border-slate-800 rounded-lg space-y-2"
+                                                className="p-3 bg-zinc-950 border border-zinc-800 rounded-lg space-y-2"
                                             >
                                                 <div className="text-xs font-mono font-semibold text-indigo-400">
                                                     {p.file_path}
                                                 </div>
-                                                <pre className="p-2 bg-slate-900 rounded text-[11px] font-mono text-slate-300 overflow-x-auto max-h-36">
+                                                <pre className="p-2 bg-zinc-900 rounded text-[11px] font-mono text-zinc-300 overflow-x-auto max-h-36">
                                                     <code>{p.patch_diff}</code>
                                                 </pre>
                                             </div>
@@ -542,7 +542,7 @@ export default function AgentTasksPage() {
                                 )}
                             </div>
                         ) : (
-                            <div className="p-12 text-center bg-slate-900/30 border border-slate-800 rounded-xl text-slate-500 text-sm">
+                            <div className="p-12 text-center bg-zinc-900/30 border border-zinc-800 rounded-xl text-zinc-500 text-sm">
                                 Select a task or formulate a new development
                                 plan above.
                             </div>

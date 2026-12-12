@@ -164,7 +164,7 @@ export default function ContextGraphPage() {
                         <h1 className="text-2xl font-bold tracking-tight text-white">
                             Cross-Tool Context Graph
                         </h1>
-                        <p className="text-sm text-slate-400 mt-1">
+                        <p className="text-sm text-zinc-400 mt-1">
                             Normalized artifact graph connecting GitHub code/PRs
                             with Linear project management issues.
                         </p>
@@ -196,7 +196,7 @@ export default function ContextGraphPage() {
                 )}
 
                 {/* Cross-Tool Unified Inquiry Bar */}
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 shadow-sm">
                     <form
                         onSubmit={handleCrossSourceQuery}
                         className="flex flex-col sm:flex-row gap-3"
@@ -204,7 +204,7 @@ export default function ContextGraphPage() {
                         <input
                             type="text"
                             placeholder="Ask a cross-source question (e.g. 'timing leak auth', 'ENG-101')"
-                            className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                            className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-sm text-zinc-200 focus:outline-none focus:border-indigo-500 font-mono"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -221,7 +221,7 @@ export default function ContextGraphPage() {
 
                     {/* Inquiry Synthesis Outcome */}
                     {queryResult && (
-                        <div className="mt-4 pt-4 border-t border-slate-800 space-y-4">
+                        <div className="mt-4 pt-4 border-t border-zinc-800 space-y-4">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-sm font-semibold text-white">
                                     Synthesized Cross-Source Answer
@@ -244,13 +244,13 @@ export default function ContextGraphPage() {
                                 </Badge>
                             </div>
 
-                            <div className="bg-slate-950 border border-slate-800/80 rounded-lg p-4 text-sm text-slate-200 whitespace-pre-line leading-relaxed">
+                            <div className="bg-zinc-950 border border-zinc-800/80 rounded-lg p-4 text-sm text-zinc-200 whitespace-pre-line leading-relaxed">
                                 {queryResult.synthesized_answer}
                             </div>
 
                             {/* Citations from both tools */}
                             <div>
-                                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                                <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
                                     Retrieved Provenance Citations (
                                     {queryResult.sources_cited.length})
                                 </h4>
@@ -259,7 +259,7 @@ export default function ContextGraphPage() {
                                         (cite, i) => (
                                             <div
                                                 key={i}
-                                                className="p-3 rounded-lg bg-slate-950 border border-slate-800/80 flex flex-col justify-between"
+                                                className="p-3 rounded-lg bg-zinc-950 border border-zinc-800/80 flex flex-col justify-between"
                                             >
                                                 <div>
                                                     <div className="flex items-center justify-between mb-1.5">
@@ -275,14 +275,14 @@ export default function ContextGraphPage() {
                                                             {cite.provider} ·{" "}
                                                             {cite.node_type}
                                                         </Badge>
-                                                        <span className="text-[11px] font-mono text-slate-400">
+                                                        <span className="text-[11px] font-mono text-zinc-400">
                                                             {cite.source_id}
                                                         </span>
                                                     </div>
-                                                    <h5 className="text-xs font-medium text-slate-200 mb-1">
+                                                    <h5 className="text-xs font-medium text-zinc-200 mb-1">
                                                         {cite.title}
                                                     </h5>
-                                                    <p className="text-[11px] text-slate-400 line-clamp-2">
+                                                    <p className="text-[11px] text-zinc-400 line-clamp-2">
                                                         {cite.snippet}
                                                     </p>
                                                 </div>
@@ -321,19 +321,19 @@ export default function ContextGraphPage() {
                 {/* Graph Explorer Grid */}
                 {loading ? (
                     <div className="space-y-4">
-                        <Skeleton className="h-10 w-full bg-slate-800" />
-                        <Skeleton className="h-64 w-full bg-slate-800" />
+                        <Skeleton className="h-10 w-full bg-zinc-800" />
+                        <Skeleton className="h-64 w-full bg-zinc-800" />
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Left Column: Normalized Artifact Nodes List */}
-                        <div className="lg:col-span-1 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                        <div className="lg:col-span-1 bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3">
+                            <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
                                 <h2 className="text-sm font-semibold text-white">
                                     Graph Nodes ({nodes.length})
                                 </h2>
                                 <select
-                                    className="bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-300"
+                                    className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300"
                                     value={filterProvider}
                                     onChange={(e) => {
                                         setFilterProvider(e.target.value);
@@ -351,7 +351,7 @@ export default function ContextGraphPage() {
                             </div>
 
                             {nodes.length === 0 ? (
-                                <div className="py-8 text-center text-xs text-slate-400">
+                                <div className="py-8 text-center text-xs text-zinc-400">
                                     No normalized context nodes found. Click
                                     Sync & Correlate above to ingest.
                                 </div>
@@ -366,7 +366,7 @@ export default function ContextGraphPage() {
                                             className={`w-full text-left p-3 rounded-lg border transition-colors ${
                                                 selectedNode?.id === node.id
                                                     ? "bg-indigo-950/40 border-indigo-700/80"
-                                                    : "bg-slate-950/60 border-slate-800/80 hover:bg-slate-950"
+                                                    : "bg-zinc-950/60 border-zinc-800/80 hover:bg-zinc-950"
                                             }`}
                                         >
                                             <div className="flex items-center justify-between gap-2 mb-1">
@@ -382,15 +382,15 @@ export default function ContextGraphPage() {
                                                     {node.provider} ·{" "}
                                                     {node.node_type}
                                                 </Badge>
-                                                <span className="text-[10px] font-mono text-slate-400 truncate max-w-[100px]">
+                                                <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[100px]">
                                                     {node.source_id}
                                                 </span>
                                             </div>
-                                            <h3 className="text-xs font-medium text-slate-200 line-clamp-1">
+                                            <h3 className="text-xs font-medium text-zinc-200 line-clamp-1">
                                                 {node.title}
                                             </h3>
                                             {node.summary && (
-                                                <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
+                                                <p className="text-[11px] text-zinc-400 line-clamp-1 mt-0.5">
                                                     {node.summary}
                                                 </p>
                                             )}
@@ -403,8 +403,8 @@ export default function ContextGraphPage() {
                         {/* Right Column: Node Details & Explainable Relationships */}
                         <div className="lg:col-span-2 space-y-4">
                             {selectedNode ? (
-                                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
-                                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-5">
+                                    <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                                         <div>
                                             <div className="flex items-center gap-2 mb-1">
                                                 <Badge
@@ -420,11 +420,11 @@ export default function ContextGraphPage() {
                                                 </Badge>
                                                 <Badge
                                                     variant="outline"
-                                                    className="text-slate-300 border-slate-700"
+                                                    className="text-zinc-300 border-zinc-700"
                                                 >
                                                     {selectedNode.node_type}
                                                 </Badge>
-                                                <span className="text-xs font-mono text-slate-400">
+                                                <span className="text-xs font-mono text-zinc-400">
                                                     Source ID:{" "}
                                                     {selectedNode.source_id}
                                                 </span>
@@ -438,7 +438,7 @@ export default function ContextGraphPage() {
                                                 href={selectedNode.url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 inline-flex items-center gap-1.5"
+                                                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 inline-flex items-center gap-1.5"
                                             >
                                                 Open Source
                                                 <svg
@@ -460,10 +460,10 @@ export default function ContextGraphPage() {
 
                                     {selectedNode.summary && (
                                         <div>
-                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
                                                 Artifact Summary
                                             </h3>
-                                            <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-xs text-slate-300">
+                                            <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 text-xs text-zinc-300">
                                                 {selectedNode.summary}
                                             </div>
                                         </div>
@@ -471,7 +471,7 @@ export default function ContextGraphPage() {
 
                                     {/* Explainable Semantic Relations */}
                                     <div className="space-y-3">
-                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                             Why Are Artifacts Related?
                                             (Explainable Directed Edges)
                                         </h3>
@@ -480,7 +480,7 @@ export default function ContextGraphPage() {
                                             .length === 0 &&
                                         selectedNode.incoming_relations
                                             .length === 0 ? (
-                                            <p className="text-xs text-slate-400 italic bg-slate-950 p-3 rounded-lg border border-slate-800/80">
+                                            <p className="text-xs text-zinc-400 italic bg-zinc-950 p-3 rounded-lg border border-zinc-800/80">
                                                 No semantic edges connected to
                                                 this node yet.
                                             </p>
@@ -490,7 +490,7 @@ export default function ContextGraphPage() {
                                                     (rel) => (
                                                         <div
                                                             key={rel.id}
-                                                            className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5"
+                                                            className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1.5"
                                                         >
                                                             <div className="flex items-center justify-between">
                                                                 <span className="text-xs font-medium text-indigo-400">
@@ -507,13 +507,13 @@ export default function ContextGraphPage() {
                                                                     % confidence
                                                                 </span>
                                                             </div>
-                                                            <p className="text-xs text-slate-300 font-mono bg-slate-900 p-2 rounded border border-slate-800/60">
+                                                            <p className="text-xs text-zinc-300 font-mono bg-zinc-900 p-2 rounded border border-zinc-800/60">
                                                                 {
                                                                     rel.explanation
                                                                 }
                                                             </p>
                                                             {rel.target_node && (
-                                                                <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                                                                <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
                                                                     <span>
                                                                         Target:
                                                                     </span>
@@ -533,7 +533,7 @@ export default function ContextGraphPage() {
                                                                                 .source_id
                                                                         }
                                                                     </Badge>
-                                                                    <span className="text-slate-300 truncate">
+                                                                    <span className="text-zinc-300 truncate">
                                                                         {
                                                                             rel
                                                                                 .target_node
@@ -550,7 +550,7 @@ export default function ContextGraphPage() {
                                                     (rel) => (
                                                         <div
                                                             key={rel.id}
-                                                            className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5"
+                                                            className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1.5"
                                                         >
                                                             <div className="flex items-center justify-between">
                                                                 <span className="text-xs font-medium text-amber-400">
@@ -567,13 +567,13 @@ export default function ContextGraphPage() {
                                                                     % confidence
                                                                 </span>
                                                             </div>
-                                                            <p className="text-xs text-slate-300 font-mono bg-slate-900 p-2 rounded border border-slate-800/60">
+                                                            <p className="text-xs text-zinc-300 font-mono bg-zinc-900 p-2 rounded border border-zinc-800/60">
                                                                 {
                                                                     rel.explanation
                                                                 }
                                                             </p>
                                                             {rel.source_node && (
-                                                                <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                                                                <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
                                                                     <span>
                                                                         Origin:
                                                                     </span>
@@ -593,7 +593,7 @@ export default function ContextGraphPage() {
                                                                                 .source_id
                                                                         }
                                                                     </Badge>
-                                                                    <span className="text-slate-300 truncate">
+                                                                    <span className="text-zinc-300 truncate">
                                                                         {
                                                                             rel
                                                                                 .source_node
@@ -610,7 +610,7 @@ export default function ContextGraphPage() {
                                     </div>
                                 </div>
                             ) : (
-                                <div className="bg-slate-900 border border-slate-800 rounded-xl p-12 text-center text-slate-400 text-sm">
+                                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-12 text-center text-zinc-400 text-sm">
                                     Select an artifact node on the left to
                                     inspect its cross-tool graph edges and
                                     semantic explanations.

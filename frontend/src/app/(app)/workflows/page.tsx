@@ -148,7 +148,7 @@ export default function WorkflowsPage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
                     <div>
                         <h1 className="text-2xl font-bold text-white flex items-center gap-2">
                             <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
@@ -156,14 +156,14 @@ export default function WorkflowsPage() {
                             </span>
                             Developer Intelligence Workflows
                         </h1>
-                        <p className="text-sm text-slate-400 mt-1">
+                        <p className="text-sm text-zinc-400 mt-1">
                             Grounded, multi-step engineering analysis with
                             explicit evidence and separated hypotheses.
                         </p>
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                             Project:
                         </label>
                         <select
@@ -173,7 +173,7 @@ export default function WorkflowsPage() {
                                 setResult(null);
                             }}
                             disabled={projects.length === 0}
-                            className="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
+                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
                         >
                             {projects.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -201,7 +201,7 @@ export default function WorkflowsPage() {
                 )}
 
                 {/* Workflow Tabs */}
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 border-b border-slate-800 pb-3">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 border-b border-zinc-800 pb-3">
                     {[
                         {
                             id: "explain_code",
@@ -234,7 +234,7 @@ export default function WorkflowsPage() {
                             className={`p-2.5 rounded-lg text-xs font-medium transition-all text-left flex items-center gap-2 border ${
                                 activeWorkflow === tab.id
                                     ? "bg-indigo-600/20 border-indigo-500/80 text-white shadow-sm"
-                                    : "bg-slate-900/40 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
+                                    : "bg-zinc-900/40 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
                             }`}
                         >
                             <span>{tab.icon}</span>
@@ -246,12 +246,12 @@ export default function WorkflowsPage() {
                 {/* Form Area */}
                 <form
                     onSubmit={handleSubmit}
-                    className="p-5 bg-slate-900/60 border border-slate-800 rounded-xl space-y-4"
+                    className="p-5 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-4"
                 >
                     {activeWorkflow === "explain_code" && (
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     File Path (Optional Context Link)
                                 </label>
                                 <input
@@ -261,11 +261,11 @@ export default function WorkflowsPage() {
                                         setCodeFilePath(e.target.value)
                                     }
                                     placeholder="e.g. backend/src/kontexa/services/auth.py"
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Source Code Snippet to Analyze *
                                 </label>
                                 <textarea
@@ -276,7 +276,7 @@ export default function WorkflowsPage() {
                                     placeholder="Paste function, class, or logic block..."
                                     rows={8}
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                 />
                             </div>
                         </div>
@@ -285,7 +285,7 @@ export default function WorkflowsPage() {
                     {activeWorkflow === "explain_architecture" && (
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Subsystem, Module or Architectural Concept *
                                 </label>
                                 <input
@@ -296,11 +296,11 @@ export default function WorkflowsPage() {
                                     }
                                     placeholder="e.g. Ingestion Pipeline &amp; Chunking Lifecycle"
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Analysis Depth
                                 </label>
                                 <select
@@ -313,7 +313,7 @@ export default function WorkflowsPage() {
                                                 | "in_depth",
                                         )
                                     }
-                                    className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+                                    className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="high_level">
                                         High Level (Component Overview)
@@ -333,7 +333,7 @@ export default function WorkflowsPage() {
                     {activeWorkflow === "investigate_bug" && (
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Error Message or Stack Trace *
                                 </label>
                                 <textarea
@@ -344,11 +344,11 @@ export default function WorkflowsPage() {
                                     placeholder="Paste stack trace, HTTP 500 error, or log snippet..."
                                     rows={5}
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Observed vs Expected Behavior *
                                 </label>
                                 <input
@@ -359,7 +359,7 @@ export default function WorkflowsPage() {
                                     }
                                     placeholder="e.g. Expected 200 OK with session cookie, but received 403 CSRF error"
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                         </div>
@@ -369,7 +369,7 @@ export default function WorkflowsPage() {
                         <div className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                         Target File or Symbol Name *
                                     </label>
                                     <input
@@ -380,11 +380,11 @@ export default function WorkflowsPage() {
                                         }
                                         placeholder="e.g. AuthService.validate_session or src/auth.py"
                                         required
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                         Test Framework
                                     </label>
                                     <input
@@ -394,12 +394,12 @@ export default function WorkflowsPage() {
                                             setTestFramework(e.target.value)
                                         }
                                         placeholder="pytest, jest, vitest, go test..."
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                     />
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Inline Source Code (Optional if already
                                     indexed in repo)
                                 </label>
@@ -410,7 +410,7 @@ export default function WorkflowsPage() {
                                     }
                                     placeholder="Optional code snippet..."
                                     rows={6}
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                 />
                             </div>
                         </div>
@@ -419,7 +419,7 @@ export default function WorkflowsPage() {
                     {activeWorkflow === "review_diff" && (
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Commit Message or PR Title (Optional)
                                 </label>
                                 <input
@@ -429,11 +429,11 @@ export default function WorkflowsPage() {
                                         setDiffTitle(e.target.value)
                                     }
                                     placeholder="e.g. feat(auth): add rate limiting and session rotation"
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Git Diff Content (Unified diff format) *
                                 </label>
                                 <textarea
@@ -444,7 +444,7 @@ export default function WorkflowsPage() {
                                     placeholder="Paste git diff or patch text (e.g. diff --git a/... b/...)"
                                     rows={8}
                                     required
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                 />
                             </div>
                         </div>
@@ -467,21 +467,21 @@ export default function WorkflowsPage() {
                 {result && (
                     <div className="space-y-6">
                         {/* Summary & Confidence Bar */}
-                        <div className="p-5 bg-slate-900/50 border border-slate-800 rounded-xl space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                        <div className="p-5 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
                                 <div className="flex items-center gap-2">
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                         Workflow Output
                                     </span>
                                     <Badge
                                         variant="default"
-                                        className="text-[10px] bg-slate-800 text-slate-300 font-mono"
+                                        className="text-[10px] bg-zinc-800 text-zinc-300 font-mono"
                                     >
                                         {result.workflow_type}
                                     </Badge>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <span className="text-xs text-slate-400">
+                                    <span className="text-xs text-zinc-400">
                                         Confidence:
                                     </span>
                                     <Badge
@@ -497,7 +497,7 @@ export default function WorkflowsPage() {
                                 <h3 className="text-sm font-semibold text-white mb-1">
                                     Executive Summary
                                 </h3>
-                                <p className="text-sm text-slate-300 leading-relaxed">
+                                <p className="text-sm text-zinc-300 leading-relaxed">
                                     {result.summary}
                                 </p>
                             </div>
@@ -519,9 +519,9 @@ export default function WorkflowsPage() {
 
                         {/* Static Scanner Honest Reporting */}
                         {result.static_findings.length > 0 && (
-                            <div className="p-4 bg-slate-900/40 border border-slate-800 rounded-xl space-y-3">
+                            <div className="p-4 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-2">
                                         <span>🛡️</span> Static Scanner &amp;
                                         Linter Findings (
                                         {result.static_findings.length})
@@ -542,7 +542,7 @@ export default function WorkflowsPage() {
                                                     ? "bg-rose-950/30 border-rose-800/50 text-rose-300"
                                                     : f.severity === "warning"
                                                       ? "bg-amber-950/30 border-amber-800/50 text-amber-300"
-                                                      : "bg-slate-950 border-slate-800 text-slate-300"
+                                                      : "bg-zinc-950 border-zinc-800 text-zinc-300"
                                             }`}
                                         >
                                             <div>
@@ -555,7 +555,7 @@ export default function WorkflowsPage() {
                                                 </div>
                                             </div>
                                             {f.line_number && (
-                                                <span className="shrink-0 bg-slate-800 px-1.5 py-0.5 rounded text-[10px]">
+                                                <span className="shrink-0 bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
                                                     line {f.line_number}
                                                 </span>
                                             )}
@@ -568,17 +568,17 @@ export default function WorkflowsPage() {
                         {/* Evidence vs Hypotheses Separation */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Verified Evidence */}
-                            <div className="p-4 bg-slate-900/40 border border-emerald-900/40 rounded-xl space-y-3">
+                            <div className="p-4 bg-zinc-900/40 border border-emerald-900/40 rounded-xl space-y-3">
                                 <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
                                     <span>✓</span> Verified Evidence (
                                     {result.verified_evidence.length})
                                 </h3>
                                 {result.verified_evidence.length === 0 ? (
-                                    <p className="text-xs text-slate-500 italic">
+                                    <p className="text-xs text-zinc-500 italic">
                                         No direct code evidence verified.
                                     </p>
                                 ) : (
-                                    <ul className="space-y-2 text-xs text-slate-300">
+                                    <ul className="space-y-2 text-xs text-zinc-300">
                                         {result.verified_evidence.map(
                                             (item, idx) => (
                                                 <li
@@ -597,17 +597,17 @@ export default function WorkflowsPage() {
                             </div>
 
                             {/* Hypotheses */}
-                            <div className="p-4 bg-slate-900/40 border border-amber-900/40 rounded-xl space-y-3">
+                            <div className="p-4 bg-zinc-900/40 border border-amber-900/40 rounded-xl space-y-3">
                                 <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
                                     <span>?</span> Hypotheses &amp; Inferences (
                                     {result.hypotheses.length})
                                 </h3>
                                 {result.hypotheses.length === 0 ? (
-                                    <p className="text-xs text-slate-500 italic">
+                                    <p className="text-xs text-zinc-500 italic">
                                         No speculative hypotheses proposed.
                                     </p>
                                 ) : (
-                                    <ul className="space-y-2 text-xs text-slate-300">
+                                    <ul className="space-y-2 text-xs text-zinc-300">
                                         {result.hypotheses.map((item, idx) => (
                                             <li
                                                 key={idx}
@@ -625,11 +625,11 @@ export default function WorkflowsPage() {
                         </div>
 
                         {/* Detailed Analysis */}
-                        <div className="p-5 bg-slate-900/50 border border-slate-800 rounded-xl space-y-3">
-                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        <div className="p-5 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                 Detailed Analysis
                             </h3>
-                            <div className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap font-sans">
+                            <div className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap font-sans">
                                 {result.detailed_analysis}
                             </div>
                         </div>
@@ -637,7 +637,7 @@ export default function WorkflowsPage() {
                         {/* Citations */}
                         {result.citations.length > 0 && (
                             <div className="space-y-3">
-                                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                     Grounded Citations (
                                     {result.citations.length} repository files)
                                 </h3>
@@ -645,18 +645,18 @@ export default function WorkflowsPage() {
                                     {result.citations.map((cite, idx) => (
                                         <div
                                             key={idx}
-                                            className="p-3 bg-slate-900/40 border border-slate-800 rounded-lg space-y-2 hover:border-slate-700 transition-colors"
+                                            className="p-3 bg-zinc-900/40 border border-zinc-800 rounded-lg space-y-2 hover:border-zinc-700 transition-colors"
                                         >
                                             <div className="flex items-center justify-between text-xs font-mono">
                                                 <span className="font-semibold text-indigo-400 truncate max-w-[240px]">
                                                     {cite.file_path}
                                                 </span>
-                                                <span className="text-slate-400">
+                                                <span className="text-zinc-400">
                                                     Lines {cite.line_start}–
                                                     {cite.line_end}
                                                 </span>
                                             </div>
-                                            <pre className="p-2 bg-slate-950 rounded text-[11px] font-mono text-slate-400 overflow-x-auto max-h-24">
+                                            <pre className="p-2 bg-zinc-950 rounded text-[11px] font-mono text-zinc-400 overflow-x-auto max-h-24">
                                                 <code>{cite.code_snippet}</code>
                                             </pre>
                                         </div>

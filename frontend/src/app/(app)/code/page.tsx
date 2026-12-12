@@ -104,7 +104,7 @@ export default function CodeIntelligencePage() {
         <>
             <div className="max-w-6xl mx-auto p-6 space-y-6">
                 {/* Top Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
                     <div>
                         <h1 className="text-2xl font-bold text-white flex items-center gap-2">
                             <span className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 font-mono text-lg">
@@ -112,7 +112,7 @@ export default function CodeIntelligencePage() {
                             </span>
                             Code Intelligence &amp; Repository Search
                         </h1>
-                        <p className="text-sm text-slate-400 mt-1">
+                        <p className="text-sm text-zinc-400 mt-1">
                             Language-aware AST parsing, symbol indexing, and
                             commit-grounded codebase Q&amp;A.
                         </p>
@@ -120,7 +120,7 @@ export default function CodeIntelligencePage() {
 
                     {/* Project Selector */}
                     <div className="flex items-center gap-3">
-                        <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
                             Project:
                         </label>
                         <select
@@ -132,7 +132,7 @@ export default function CodeIntelligencePage() {
                                 setHasSearched(false);
                             }}
                             disabled={projects.length === 0}
-                            className="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
+                            className="bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
                         >
                             {projects.map((p) => (
                                 <option key={p.id} value={p.id}>
@@ -160,13 +160,13 @@ export default function CodeIntelligencePage() {
                 )}
 
                 {/* Tab Selector */}
-                <div className="flex border-b border-slate-800 space-x-4">
+                <div className="flex border-b border-zinc-800 space-x-4">
                     <button
                         onClick={() => setActiveTab("search")}
                         className={`pb-3 text-sm font-medium transition-colors border-b-2 flex items-center gap-2 ${
                             activeTab === "search"
                                 ? "border-indigo-500 text-indigo-400"
-                                : "border-transparent text-slate-400 hover:text-slate-200"
+                                : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
                         <span>Semantic &amp; Symbol Search</span>
@@ -176,7 +176,7 @@ export default function CodeIntelligencePage() {
                         className={`pb-3 text-sm font-medium transition-colors border-b-2 flex items-center gap-2 ${
                             activeTab === "qa"
                                 ? "border-indigo-500 text-indigo-400"
-                                : "border-transparent text-slate-400 hover:text-slate-200"
+                                : "border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                     >
                         <span>Ask Codebase</span>
@@ -194,11 +194,11 @@ export default function CodeIntelligencePage() {
                     <div className="space-y-6">
                         <form
                             onSubmit={handleSearch}
-                            className="p-5 bg-slate-900/60 border border-slate-800 rounded-xl space-y-4"
+                            className="p-5 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-4"
                         >
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="md:col-span-3">
-                                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                         Search Query / Semantic Intent
                                     </label>
                                     <input
@@ -209,11 +209,11 @@ export default function CodeIntelligencePage() {
                                         }
                                         placeholder="e.g. where is authentication handled? or user session validation"
                                         required
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-400 mb-1">
                                         Symbol Name (Function / Class)
                                     </label>
                                     <input
@@ -223,11 +223,11 @@ export default function CodeIntelligencePage() {
                                             setSymbolFilter(e.target.value)
                                         }
                                         placeholder="e.g. validate_session or AuthService"
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-semibold text-slate-400 mb-1">
+                                    <label className="block text-xs font-semibold text-zinc-400 mb-1">
                                         File Path Pattern
                                     </label>
                                     <input
@@ -237,7 +237,7 @@ export default function CodeIntelligencePage() {
                                             setFilePattern(e.target.value)
                                         }
                                         placeholder="e.g. backend/ or .py"
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500 font-mono text-xs"
                                     />
                                 </div>
                                 <div className="flex items-end">
@@ -261,7 +261,7 @@ export default function CodeIntelligencePage() {
                         {/* Results Grid */}
                         <div className="space-y-4">
                             <div className="flex items-center justify-between">
-                                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                                <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
                                     Search Citations{" "}
                                     {hasSearched &&
                                         `(${searchResults.length} matches)`}
@@ -269,7 +269,7 @@ export default function CodeIntelligencePage() {
                             </div>
 
                             {hasSearched && searchResults.length === 0 && (
-                                <div className="p-8 text-center bg-slate-900/30 border border-slate-800 rounded-xl text-slate-500 text-sm">
+                                <div className="p-8 text-center bg-zinc-900/30 border border-zinc-800 rounded-xl text-zinc-500 text-sm">
                                     No indexed code chunks matched the query or
                                     active filters.
                                 </div>
@@ -279,24 +279,24 @@ export default function CodeIntelligencePage() {
                                 {searchResults.map((citation, idx) => (
                                     <div
                                         key={`${citation.file_path}-${citation.line_start}-${idx}`}
-                                        className="p-4 bg-slate-900/40 border border-slate-800 rounded-xl space-y-3 hover:border-slate-700 transition-colors"
+                                        className="p-4 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 hover:border-zinc-700 transition-colors"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex items-center gap-2 font-mono text-xs text-indigo-400">
                                                 <span className="font-semibold text-white">
                                                     {citation.file_path}
                                                 </span>
-                                                <span className="text-slate-500">
+                                                <span className="text-zinc-500">
                                                     :
                                                 </span>
-                                                <span className="bg-slate-800 px-1.5 py-0.5 rounded text-indigo-300">
+                                                <span className="bg-zinc-800 px-1.5 py-0.5 rounded text-indigo-300">
                                                     Lines {citation.line_start}–
                                                     {citation.line_end}
                                                 </span>
                                                 {citation.language && (
                                                     <Badge
                                                         variant="default"
-                                                        className="text-[10px] bg-slate-800 text-slate-300"
+                                                        className="text-[10px] bg-zinc-800 text-zinc-300"
                                                     >
                                                         {citation.language}
                                                     </Badge>
@@ -304,7 +304,7 @@ export default function CodeIntelligencePage() {
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 {citation.commit_sha && (
-                                                    <span className="text-[11px] font-mono text-slate-500">
+                                                    <span className="text-[11px] font-mono text-zinc-500">
                                                         commit{" "}
                                                         {citation.commit_sha.slice(
                                                             0,
@@ -326,7 +326,7 @@ export default function CodeIntelligencePage() {
                                         {/* Extracted Symbols */}
                                         {citation.symbols.length > 0 && (
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="text-[11px] text-slate-400">
+                                                <span className="text-[11px] text-zinc-400">
                                                     Symbols:
                                                 </span>
                                                 {citation.symbols.map((sym) => (
@@ -342,7 +342,7 @@ export default function CodeIntelligencePage() {
 
                                         {/* Snippet Viewer */}
                                         <div className="relative group">
-                                            <pre className="p-3 bg-slate-950 rounded-lg text-xs font-mono text-slate-200 overflow-x-auto max-h-48 border border-slate-800/80">
+                                            <pre className="p-3 bg-zinc-950 rounded-lg text-xs font-mono text-zinc-200 overflow-x-auto max-h-48 border border-zinc-800/80">
                                                 <code>
                                                     {citation.code_snippet}
                                                 </code>
@@ -360,10 +360,10 @@ export default function CodeIntelligencePage() {
                     <div className="space-y-6">
                         <form
                             onSubmit={handleAskQuestion}
-                            className="p-5 bg-slate-900/60 border border-slate-800 rounded-xl space-y-4"
+                            className="p-5 bg-zinc-900/60 border border-zinc-800 rounded-xl space-y-4"
                         >
                             <div>
-                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                <label className="block text-xs font-semibold text-zinc-300 mb-1">
                                     Ask a Question About the Codebase
                                 </label>
                                 <div className="flex gap-2">
@@ -375,7 +375,7 @@ export default function CodeIntelligencePage() {
                                         }
                                         placeholder="e.g. How does the user session validation work and what errors are raised?"
                                         required
-                                        className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                        className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
                                     />
                                     <Button
                                         type="submit"
@@ -397,9 +397,9 @@ export default function CodeIntelligencePage() {
                         {/* Answer Display */}
                         {qaResult && (
                             <div className="space-y-6">
-                                <div className="p-5 bg-slate-900/50 border border-slate-800 rounded-xl space-y-3">
-                                    <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-                                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                <div className="p-5 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                                    <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
+                                        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                             Grounded Answer
                                         </span>
                                         <Badge
@@ -415,14 +415,14 @@ export default function CodeIntelligencePage() {
                                                 : "Partial Evidence"}
                                         </Badge>
                                     </div>
-                                    <div className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+                                    <div className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
                                         {qaResult.answer}
                                     </div>
                                 </div>
 
                                 {/* Grounding Source Citations */}
                                 <div className="space-y-3">
-                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                                         Source Citations (
                                         {qaResult.citations.length} files
                                         referenced)
@@ -431,13 +431,13 @@ export default function CodeIntelligencePage() {
                                         {qaResult.citations.map((cite, idx) => (
                                             <div
                                                 key={idx}
-                                                className="p-3 bg-slate-900/40 border border-slate-800 rounded-lg space-y-2 hover:border-slate-700 transition-colors"
+                                                className="p-3 bg-zinc-900/40 border border-zinc-800 rounded-lg space-y-2 hover:border-zinc-700 transition-colors"
                                             >
                                                 <div className="flex items-center justify-between text-xs font-mono">
                                                     <span className="font-semibold text-indigo-400 truncate max-w-[240px]">
                                                         {cite.file_path}
                                                     </span>
-                                                    <span className="text-slate-400">
+                                                    <span className="text-zinc-400">
                                                         Lines {cite.line_start}–
                                                         {cite.line_end}
                                                     </span>
@@ -448,7 +448,7 @@ export default function CodeIntelligencePage() {
                                                             (sym) => (
                                                                 <span
                                                                     key={sym}
-                                                                    className="text-[10px] font-mono bg-slate-800 text-slate-300 px-1 py-0.5 rounded"
+                                                                    className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-1 py-0.5 rounded"
                                                                 >
                                                                     {sym}
                                                                 </span>
@@ -456,7 +456,7 @@ export default function CodeIntelligencePage() {
                                                         )}
                                                     </div>
                                                 )}
-                                                <pre className="p-2 bg-slate-950 rounded text-[11px] font-mono text-slate-400 overflow-x-auto max-h-24">
+                                                <pre className="p-2 bg-zinc-950 rounded text-[11px] font-mono text-zinc-400 overflow-x-auto max-h-24">
                                                     <code>
                                                         {cite.code_snippet}
                                                     </code>

@@ -14,7 +14,7 @@ function make(paths: React.ReactNode, name: string) {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className={className}
+                className={`shrink-0 ${className}`}
                 {...props}
             >
                 {paths}
