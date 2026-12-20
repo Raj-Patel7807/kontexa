@@ -27,7 +27,7 @@ async def test_health_check_returns_readiness_details_when_dependencies_are_avai
     data = response.json()
     assert data["status"] == "ok"
     assert data["service"] == "kontexa"
-    assert data["version"] == "0.1.0"
+    assert data["version"] == "1.0.0"
     assert data["environment"] == "test"
     assert data["dependencies"] == {
         "database": {"status": "ok", "latency_ms": pytest.approx(0, abs=100)},

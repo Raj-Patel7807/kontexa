@@ -120,7 +120,7 @@ class TestGeminiProvider:
     async def test_embedding_size_must_match_the_vector_column(self) -> None:
         from kontexa.ai.exceptions import AIProviderError
         from kontexa.ai.providers.gemini import EMBEDDING_DIMENSIONS
-        from kontexa.database.models.documents import EMBEDDING_DIMENSION
+        from kontexa.database.models.repositories import EMBEDDING_DIMENSION
 
         assert EMBEDDING_DIMENSIONS == EMBEDDING_DIMENSION
         mock_resp = MagicMock(spec=httpx.Response)

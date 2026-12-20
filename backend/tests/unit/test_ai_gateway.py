@@ -184,7 +184,7 @@ async def test_ai_gateway_enforces_max_prompt_chars() -> None:
     with pytest.raises(AIInvalidRequestError) as exc_info:
         await gateway.generate_chat(request)
 
-    assert "exceeds maximum limit" in str(exc_info.value)
+    assert "the limit is 50" in str(exc_info.value)
 
 
 @pytest.mark.asyncio

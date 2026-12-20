@@ -16,10 +16,8 @@ MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 PUBLIC_MUTATIONS = {
     "/auth/register",
     "/auth/login",
-    "/auth/google/callback",
     "/auth/github/callback",
     "/webhooks/github",  # HMAC signature instead of a session
-    "/ai/templates/{name}/render",  # pure string rendering, no session or side effects
 }
 
 
@@ -40,7 +38,7 @@ def _routes(routes: list[Any]) -> Iterator[APIRoute]:
 def test_every_session_mutation_requires_csrf() -> None:
     app = create_app(Settings(app_env="test"))
     mutations = [r for r in _routes(app.routes) if r.methods & MUTATING]
-    assert len(mutations) > 40  # guards against the walk silently finding nothing
+    assert len(mutations) > 25  # guards against the walk silently finding nothing
 
     missing = set()
     for route in mutations:

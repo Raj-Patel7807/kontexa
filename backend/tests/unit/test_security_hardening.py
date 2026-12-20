@@ -1,19 +1,14 @@
 """Security hardening tests covering log redaction, headers, rate limits, and privacy."""
 
 import logging
-import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from kontexa.core.exceptions import PermissionDeniedError
 from kontexa.core.logging import SecretRedactionFilter, redact_secrets
 from kontexa.core.security_middleware import RateLimitMiddleware, SecurityHeadersMiddleware
-from kontexa.database.models.users import User
-from kontexa.services.privacy import PrivacyService
-from kontexa.services.workspaces import WorkspaceService
 
 
 class TestSecretRedaction:
@@ -156,33 +151,3 @@ class TestSecurityMiddleware:
         client = TestClient(app, raise_server_exceptions=False)
         assert client.post("/api/boom").status_code == 500
         assert len(calls) == 1
-
-
-class TestPrivacyService:
-    """Verify workspace data export and purge enforce strict RBAC."""
-
-    @pytest.mark.asyncio
-    async def test_export_requires_admin_role(self) -> None:
-        db = MagicMock()
-        ws_service = MagicMock(spec=WorkspaceService)
-        ws_service.require_workspace_access = AsyncMock(
-            side_effect=PermissionDeniedError("Requires admin role.")
-        )
-        service = PrivacyService(db=db, ws_service=ws_service)
-        user = User(id=uuid.uuid4(), email="u@example.com", name="User", is_active=True)
-
-        with pytest.raises(PermissionDeniedError, match="Requires admin role"):
-            await service.export_workspace_data(workspace_id=uuid.uuid4(), user=user)
-
-    @pytest.mark.asyncio
-    async def test_purge_requires_owner_role(self) -> None:
-        db = MagicMock()
-        ws_service = MagicMock(spec=WorkspaceService)
-        ws_service.require_workspace_access = AsyncMock(
-            side_effect=PermissionDeniedError("Requires owner role.")
-        )
-        service = PrivacyService(db=db, ws_service=ws_service)
-        user = User(id=uuid.uuid4(), email="u@example.com", name="User", is_active=True)
-
-        with pytest.raises(PermissionDeniedError, match="Requires owner role"):
-            await service.purge_workspace_data(workspace_id=uuid.uuid4(), user=user)

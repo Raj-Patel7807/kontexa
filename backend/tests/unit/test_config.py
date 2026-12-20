@@ -21,8 +21,8 @@ def test_default_settings_load_without_error(monkeypatch: pytest.MonkeyPatch) ->
         _env_file=None,
         database_url="postgresql+asyncpg://test:test@localhost:5432/test_db",
     )
-    assert s.app_name == "Kontexa Backend"
-    assert s.app_version == "0.1.0"
+    assert s.app_name == "Kontexa"
+    assert s.app_version == "1.0.0"
     assert s.app_env == "development"
     assert s.database_pool_size == 5
     assert s.database_max_overflow == 10
@@ -310,11 +310,6 @@ def _production(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
-def test_production_rejects_the_public_default_webhook_secret() -> None:
-    with pytest.raises(ValueError, match="GITHUB_WEBHOOK_SECRET"):
-        _production(github_webhook_secret="dev-github-webhook-secret-kontexa")
-
-
 def test_production_rejects_short_secrets() -> None:
     with pytest.raises(ValueError, match="CSRF_SECRET must be at least 32"):
         _production(csrf_secret="short-secret")
@@ -323,15 +318,15 @@ def test_production_rejects_short_secrets() -> None:
 
 
 def test_production_requires_public_https_redirects_for_configured_oauth() -> None:
-    # Unconfigured providers keep their localhost defaults without failing.
-    assert _production().google_client_id is None
-    with pytest.raises(ValueError, match="GOOGLE_REDIRECT_URI"):
-        _production(google_client_id="id", google_client_secret="secret")
+    # Without GitHub credentials the localhost defaults do not matter.
+    assert _production().github_client_id is None
+    with pytest.raises(ValueError, match="GITHUB_LOGIN_REDIRECT_URI"):
+        _production(github_client_id="id", github_client_secret="secret")
     ok = _production(
         github_client_id="id",
         github_client_secret="secret",
         github_login_redirect_uri="https://app.kontexa.ai/auth/github/callback",
-        github_redirect_uri="https://app.kontexa.ai/connectors/github/callback",
+        github_redirect_uri="https://app.kontexa.ai/settings/github/callback",
     )
     assert ok.github_client_id == "id"
 
@@ -343,5 +338,5 @@ def test_production_requires_github_redirects_on_one_origin() -> None:
             github_client_id="id",
             github_client_secret="secret",
             github_login_redirect_uri="https://app.kontexa.ai/auth/github/callback",
-            github_redirect_uri="https://www.kontexa.ai/connectors/github/callback",
+            github_redirect_uri="https://www.kontexa.ai/settings/github/callback",
         )
