@@ -205,7 +205,12 @@ def _archive(root: Path) -> bytes:
     buffer = io.BytesIO()
 
     def keep(item: tarfile.TarInfo) -> tarfile.TarInfo | None:
-        return None if item.name == ".git" or item.name.startswith(".git/") else item
+        if item.name == ".git" or item.name.startswith(".git/"):
+            return None
+        # With the worker's own uid, tar could not set file modes without CAP_FOWNER.
+        item.uid = item.gid = 0
+        item.uname = item.gname = ""
+        return item
 
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for path in sorted(root.iterdir()):

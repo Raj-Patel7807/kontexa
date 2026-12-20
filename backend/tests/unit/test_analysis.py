@@ -1,5 +1,7 @@
 """Static rules, diffs, citations and edits."""
 
+import io
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from kontexa.github.client import FULL_NAME
 from kontexa.retrieval.grounding import verify_citations
 from kontexa.retrieval.search import Evidence, query_terms
 from kontexa.sandbox.commands import detect_commands
+from kontexa.sandbox.docker import _archive
 from kontexa.tasks.edits import EditError, apply_changes
 from kontexa.tasks.planner import path_problem
 from kontexa.tasks.schemas import ChangeSet, Edit, NewFile
@@ -169,3 +172,24 @@ def test_command_detection(tmp_path: Path) -> None:
     (tmp_path / "requirements.txt").write_text("")
     plan = detect_commands(tmp_path, {})
     assert plan and plan.toolchain == "python" and "requirements.txt" in (plan.install or "")
+
+
+def test_sandbox_archive_is_root_owned_and_without_git_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("token")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.py").write_text("x = 1\n")
+    read = tarfile.TarFile.gettarinfo
+
+    def as_worker(self: tarfile.TarFile, *args: object, **kwargs: object) -> tarfile.TarInfo:
+        item = read(self, *args, **kwargs)  # type: ignore[arg-type]
+        item.uid = item.gid = 1001
+        return item
+
+    monkeypatch.setattr(tarfile.TarFile, "gettarinfo", as_worker)
+    with tarfile.open(fileobj=io.BytesIO(_archive(tmp_path))) as archive:
+        members = archive.getmembers()
+    assert {m.name for m in members} == {"app", "app/main.py"}
+    assert {(m.uid, m.gid) for m in members} == {(0, 0)}
