@@ -1,34 +1,25 @@
 """Authentication dependencies for FastAPI route handlers."""
 
 import uuid
-from collections.abc import Callable
-from typing import Annotated
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from typing import Annotated, Any
 
-from fastapi import Depends, Path, Request
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.ai.gateway import AIGateway
 from kontexa.core.config import Settings
 from kontexa.core.exceptions import AuthenticationError, PermissionDeniedError
 from kontexa.core.security import verify_csrf_token
+from kontexa.database.models import Repository
 from kontexa.database.models.sessions import UserSession
 from kontexa.database.models.users import User
 from kontexa.database.session import get_db
+from kontexa.repositories.service import RepositoryService
 from kontexa.schemas.workspaces import WorkspaceRole
 from kontexa.services.auth import AuthService
-from kontexa.services.code import CodeSearchService
-from kontexa.services.connectors import ConnectorService
-from kontexa.services.context_graph import ContextGraphService
-from kontexa.services.conversations import ConversationService
-from kontexa.services.knowledge import KnowledgeService
 from kontexa.services.oauth_login import OAuthLoginService
-from kontexa.services.privacy import PrivacyService
-from kontexa.services.pull_requests import GitHubPullRequestService
-from kontexa.services.rag import RAGService
-from kontexa.services.sync import RepositorySyncService
-from kontexa.services.tasks import AgentTaskExecutionService
-from kontexa.services.tools import ToolExecutionService
-from kontexa.services.workflows import DeveloperWorkflowService
 from kontexa.services.workspaces import WorkspaceService
 
 
@@ -62,143 +53,8 @@ def get_auth_service(
 def get_workspace_service(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> WorkspaceService:
-    """Dependency provider for workspace and project tenancy isolation operations."""
+    """Dependency provider for workspaces and memberships."""
     return WorkspaceService(db=db)
-
-
-def get_conversation_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> ConversationService:
-    """Dependency provider for conversation and message persistence operations."""
-    return ConversationService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
-
-
-def get_knowledge_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> KnowledgeService:
-    """Dependency provider for knowledge document ingestion and chunking operations."""
-    return KnowledgeService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
-
-
-def get_rag_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> RAGService:
-    """Dependency provider for grounded answer retrieval and RAG synthesis operations."""
-    return RAGService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
-
-
-def get_connector_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> ConnectorService:
-    """Dependency provider for external service connector operations."""
-    return ConnectorService(db=db, ws_service=ws_service, settings=settings)
-
-
-def get_repository_sync_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> RepositorySyncService:
-    """Dependency provider for repository synchronization and indexing operations."""
-    return RepositorySyncService(
-        db=db, ws_service=ws_service, ai_gateway=ai_gateway, settings=settings
-    )
-
-
-def get_code_search_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> CodeSearchService:
-    """Dependency provider for code intelligence and codebase search operations."""
-    return CodeSearchService(db=db, ws_service=ws_service, ai_gateway=ai_gateway)
-
-
-def get_developer_workflow_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    code_service: Annotated[CodeSearchService, Depends(get_code_search_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> DeveloperWorkflowService:
-    """Dependency provider for developer intelligence workflows."""
-    return DeveloperWorkflowService(
-        db=db,
-        ws_service=ws_service,
-        code_service=code_service,
-        ai_gateway=ai_gateway,
-    )
-
-
-def get_tool_execution_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> ToolExecutionService:
-    """Dependency provider for tool execution and approval policies."""
-    return ToolExecutionService(db=db, ws_service=ws_service)
-
-
-def get_agent_task_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    code_service: Annotated[CodeSearchService, Depends(get_code_search_service)],
-    tool_service: Annotated[ToolExecutionService, Depends(get_tool_execution_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-) -> AgentTaskExecutionService:
-    """Dependency provider for agent development task planning and execution."""
-    return AgentTaskExecutionService(
-        db=db,
-        ws_service=ws_service,
-        code_service=code_service,
-        tool_service=tool_service,
-        ai_gateway=ai_gateway,
-    )
-
-
-def get_github_pr_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    task_service: Annotated[AgentTaskExecutionService, Depends(get_agent_task_service)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> GitHubPullRequestService:
-    """Dependency provider for GitHub draft pull request workflows."""
-    return GitHubPullRequestService(
-        db=db,
-        ws_service=ws_service,
-        task_service=task_service,
-        settings=settings,
-    )
-
-
-def get_context_graph_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ai_gateway: Annotated[AIGateway, Depends(get_ai_gateway)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> ContextGraphService:
-    """Dependency provider for normalized cross-tool context graph service."""
-    return ContextGraphService(
-        db=db,
-        ws_service=ws_service,
-        ai_gateway=ai_gateway,
-        settings=settings,
-    )
-
-
-def get_privacy_service(
-    db: Annotated[AsyncSession, Depends(get_db)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> PrivacyService:
-    """Dependency provider for workspace data export and deletion policy service."""
-    return PrivacyService(db=db, ws_service=ws_service)
 
 
 def get_oauth_login_service(
@@ -206,7 +62,7 @@ def get_oauth_login_service(
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> OAuthLoginService:
-    """Dependency provider for Google OIDC and GitHub OAuth user authentication."""
+    """Dependency provider for signing in with GitHub."""
     return OAuthLoginService(db=db, auth_service=auth_service, settings=settings)
 
 
@@ -237,25 +93,6 @@ async def get_current_user(
     return user
 
 
-def require_workspace_membership(
-    min_role: str = WorkspaceRole.VIEWER,
-) -> Callable[..., object]:
-    """Dependency factory enforcing workspace membership and role authorization."""
-
-    async def _workspace_auth_dependency(
-        workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-        user: Annotated[User, Depends(get_current_user)],
-        ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-    ) -> str:
-        return await ws_service.require_workspace_access(
-            workspace_id=workspace_id,
-            user_id=user.id,
-            required_role=min_role,
-        )
-
-    return _workspace_auth_dependency
-
-
 async def require_csrf(
     request: Request,
     auth_ctx: Annotated[tuple[User, UserSession, str], Depends(get_current_user_and_session)],
@@ -277,3 +114,65 @@ async def require_csrf(
     _, session, _ = auth_ctx
     if not verify_csrf_token(str(session.id), csrf_token, settings.csrf_secret):
         raise PermissionDeniedError("Invalid CSRF token.")
+
+
+@dataclass
+class WorkspaceContext:
+    """An authorized request inside a workspace."""
+
+    db: AsyncSession
+    settings: Settings
+    user: User
+    workspace_id: uuid.UUID
+    role: str
+
+
+@dataclass
+class RepositoryContext(WorkspaceContext):
+    """An authorized request for one repository of the workspace."""
+
+    repository: Repository
+
+
+def workspace_access(
+    role: str,
+) -> Callable[..., Coroutine[Any, Any, WorkspaceContext]]:
+    """Dependency factory: the user must have at least `role` in the workspace of the path."""
+
+    async def dependency(
+        workspace_id: uuid.UUID,
+        user: Annotated[User, Depends(get_current_user)],
+        workspaces: Annotated[WorkspaceService, Depends(get_workspace_service)],
+        db: Annotated[AsyncSession, Depends(get_db)],
+        settings: Annotated[Settings, Depends(get_settings)],
+    ) -> WorkspaceContext:
+        actual = await workspaces.require_workspace_access(workspace_id, user.id, role)
+        return WorkspaceContext(db, settings, user, workspace_id, actual)
+
+    return dependency
+
+
+def repository_access(
+    role: str,
+) -> Callable[..., Coroutine[Any, Any, RepositoryContext]]:
+    """Dependency factory: like `workspace_access`, and loads the repository of the path."""
+
+    async def dependency(
+        repository_id: uuid.UUID,
+        ctx: Annotated[WorkspaceContext, Depends(workspace_access(role))],
+    ) -> RepositoryContext:
+        service = RepositoryService(ctx.db, ctx.settings)
+        repository = await service.get(ctx.workspace_id, repository_id)
+        return RepositoryContext(**vars(ctx), repository=repository)
+
+    return dependency
+
+
+WorkspaceViewer = Annotated[WorkspaceContext, Depends(workspace_access(WorkspaceRole.VIEWER))]
+WorkspaceMember = Annotated[WorkspaceContext, Depends(workspace_access(WorkspaceRole.MEMBER))]
+WorkspaceAdmin = Annotated[WorkspaceContext, Depends(workspace_access(WorkspaceRole.ADMIN))]
+RepositoryViewer = Annotated[RepositoryContext, Depends(repository_access(WorkspaceRole.VIEWER))]
+RepositoryMember = Annotated[RepositoryContext, Depends(repository_access(WorkspaceRole.MEMBER))]
+RepositoryAdmin = Annotated[RepositoryContext, Depends(repository_access(WorkspaceRole.ADMIN))]
+Gateway = Annotated[AIGateway, Depends(get_ai_gateway)]
+Csrf = Depends(require_csrf)
