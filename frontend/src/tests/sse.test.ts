@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SseParser } from "../app/lib/sse.ts";
+import { SseParser } from "../lib/sse.ts";
 
 test("parses events split across chunks", () => {
     const parser = new SseParser();

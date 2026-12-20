@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { API_BASE, ApiError, api, clearCsrfToken, errorMessage, toApiError } from "../app/lib/api.ts";
+import { API_BASE, ApiError, api, clearCsrfToken, errorMessage, toApiError } from "../lib/api.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

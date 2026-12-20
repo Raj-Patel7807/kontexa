@@ -1,18 +1,14 @@
 import type { MetadataRoute } from "next";
-import { BRAND } from "@/components/brand/logo";
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
-        name: BRAND.name,
-        short_name: BRAND.name,
-        description: BRAND.tagline,
-        start_url: "/chat",
+        name: "Kontexa",
+        short_name: "Kontexa",
+        description: "Repository intelligence and agent tasks you approve.",
+        start_url: "/dashboard",
         display: "standalone",
-        background_color: BRAND.canvas,
-        theme_color: BRAND.canvas,
-        icons: [
-            { src: "/icon.svg", type: "image/svg+xml", sizes: "any" },
-            { src: "/apple-icon", type: "image/png", sizes: "180x180" },
-        ],
+        background_color: "#0e1012",
+        theme_color: "#0e1012",
+        icons: [{ src: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
     };
 }

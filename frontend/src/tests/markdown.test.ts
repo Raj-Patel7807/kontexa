@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isSafeUrl, parseInline, parseMarkdown } from "../app/lib/markdown.ts";
+import { isSafeUrl, parseInline, parseMarkdown } from "../lib/markdown.ts";
 
 test("parses headings, paragraphs and inline formatting", () => {
     const blocks = parseMarkdown("# Title\n\nUse **bold**, *em*, `code` and ~~old~~.");
