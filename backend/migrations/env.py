@@ -6,6 +6,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import kontexa.database.models  # noqa: F401  (registers all tables)
 from kontexa.core.config import settings
 from kontexa.database.session import Base
 

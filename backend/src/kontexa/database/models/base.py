@@ -1,7 +1,7 @@
 """Reusable SQLAlchemy model mixins for timestamps and soft-delete patterns."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import TIMESTAMP, text
 from sqlalchemy.dialects.postgresql import UUID
@@ -20,7 +20,7 @@ class TimestampMixin:
         TIMESTAMP(timezone=True),
         nullable=False,
         server_default=text("now()"),
-        onupdate=datetime.now,
+        onupdate=lambda: datetime.now(UTC),
     )
 
 
