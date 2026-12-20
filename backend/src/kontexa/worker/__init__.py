@@ -1,5 +1,1 @@
-"""Worker package for Kontexa background asynchronous task execution.
-
-Run with ``python -m kontexa.worker.main``. Nothing is imported here so that module runs
-cleanly as ``__main__``.
-"""
+"""Background worker: durable job queue, handlers and process entry point."""
