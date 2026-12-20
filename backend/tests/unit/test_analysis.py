@@ -142,6 +142,22 @@ def test_ambiguous_edits_and_foreign_files_are_refused(tmp_path: Path) -> None:
         apply_changes(tmp_path, _changes(new_files=[NewFile(path="b.py", content="")]), {"a.py"})
 
 
+def test_pyproject_install_steps(tmp_path: Path) -> None:
+    def install(text: str) -> str:
+        (tmp_path / "pyproject.toml").write_text(text)
+        plan = detect_commands(tmp_path, {})
+        assert plan and plan.install
+        return plan.install
+
+    project = '[project]\nname = "a"\ndependencies = ["httpx>=0.27"]\n'
+    extras = project + '[project.optional-dependencies]\ntest = ["respx"]\n'
+    assert install("[tool.ruff]\n").endswith("install -q pytest")
+    assert "-e" not in install(project) and "'httpx>=0.27'" in install(project)
+    assert "respx" in install(extras)
+    assert "-e '.[test]'" in install(extras + "[build-system]\nrequires = []\n")
+    assert install(project + "[dependency-groups]\ndev = []\n").endswith("--group dev")
+
+
 def test_command_detection(tmp_path: Path) -> None:
     assert detect_commands(tmp_path, {}) is None
     (tmp_path / "package.json").write_text('{"scripts": {"test": "vitest run"}}')

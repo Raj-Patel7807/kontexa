@@ -2,9 +2,10 @@
 
 import hashlib
 import math
-import random
+import re
 from collections.abc import AsyncIterator
 
+from kontexa.ai.exceptions import AIProviderError
 from kontexa.ai.interfaces import (
     BaseAIProvider,
     EmbeddingRequest,
@@ -16,6 +17,21 @@ from kontexa.ai.interfaces import (
     TokenUsage,
 )
 from kontexa.ai.models import calculate_token_cost
+
+NOT_CONFIGURED = (
+    "No AI provider is configured. Set AI_DEFAULT_PROVIDER and its API key to use this."
+)
+
+
+def _word_vector(text: str, dimensions: int) -> list[float]:
+    vector = [0.0] * dimensions
+    for word in re.findall(r"[a-z0-9]+", text.lower()):
+        digest = hashlib.sha256(word.encode()).hexdigest()
+        vector[int(digest, 16) % dimensions] += 1.0
+    norm = math.sqrt(sum(v * v for v in vector))
+    if norm == 0:
+        return [1.0, *vector[1:]]  # a zero vector has no cosine distance
+    return [round(v / norm, 6) for v in vector]
 
 
 class MockAIProvider(BaseAIProvider):
@@ -76,6 +92,14 @@ class MockAIProvider(BaseAIProvider):
 
         if self._canned_response is not None:
             content = self._canned_response
+        elif request.json_output:
+            # Never invent analysis results or plans.
+            raise AIProviderError(
+                message="Structured output needs a real model",
+                provider=self.provider_name,
+                code="AI_NOT_CONFIGURED",
+                safe_message=NOT_CONFIGURED,
+            )
         else:
             content = (
                 f"[MockAI Response] Processed {len(request.messages)} messages. "
@@ -121,7 +145,7 @@ class MockAIProvider(BaseAIProvider):
         if self._canned_stream_chunks is not None:
             chunks = self._canned_stream_chunks
         else:
-            response_text = self._canned_response or "Mock streamed token response from gateway."
+            response_text = self._canned_response or NOT_CONFIGURED
             chunks = [f"{word} " for word in response_text.split()]
 
         for i, chunk in enumerate(chunks):
@@ -133,7 +157,7 @@ class MockAIProvider(BaseAIProvider):
             )
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
-        """Generate deterministic normalized unit vectors seeded by text content."""
+        """Embed text by its words, so that texts sharing words are similar."""
         self.call_count += 1
         self.last_embedding_request = request
 
@@ -147,15 +171,7 @@ class MockAIProvider(BaseAIProvider):
 
         embeddings: list[list[float]] = []
         for text in request.texts:
-            # Deterministic pseudo-random generation based on SHA-256 hash
-            seed_int = int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:8], 16)
-            rng = random.Random(seed_int)  # noqa: S311
-
-            raw_vector = [rng.gauss(0.0, 1.0) for _ in range(dimensions)]
-            # Normalize to unit vector for cosine distance stability
-            norm = math.sqrt(sum(x * x for x in raw_vector))
-            unit_vector = [round(x / norm, 6) for x in raw_vector]
-            embeddings.append(unit_vector)
+            embeddings.append(_word_vector(text, dimensions))
 
         prompt_tokens = sum(len(t.split()) for t in request.texts)
         cost_usd, cost_cents = calculate_token_cost(model_name, prompt_tokens, 0)

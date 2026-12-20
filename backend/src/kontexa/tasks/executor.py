@@ -203,7 +203,8 @@ class PlanExecutor:
         problems += [f"Syntax error in {item}" for item in syntax]
         if last["status"] in {"failed", "timeout"}:
             problems.append(
-                "The dependencies could not be installed."
+                "The dependencies could not be installed. "
+                "Set the install command in the repository settings."
                 if last["phase"] == "install"
                 else f"The tests still fail after {repairs} repairs."
             )

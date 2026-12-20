@@ -1,6 +1,8 @@
 """Detect how a repository installs its dependencies and runs its tests."""
 
 import json
+import shlex
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,15 +87,41 @@ def _python(root: Path) -> CommandPlan:
     for name in ("requirements.txt", "requirements-dev.txt", "requirements_dev.txt"):
         if (root / name).is_file():
             steps.append(f"{_VENV}/bin/pip install -q -r {name}")
-    pyproject = root / "pyproject.toml"
-    text = pyproject.read_text("utf-8", "replace") if pyproject.is_file() else ""
-    if "[project]" in text or "[tool.poetry]" in text or (root / "setup.py").is_file():
+    if (root / "pyproject.toml").is_file():
+        text = (root / "pyproject.toml").read_text("utf-8", "replace")
+        steps += _pyproject_steps(text, has_setup=(root / "setup.py").is_file())
+    elif (root / "setup.py").is_file():
         steps.append(f"{_VENV}/bin/pip install -q -e .")
-        for extra in ("test", "tests", "dev"):
-            if f"\n{extra} = [" in text and "[project.optional-dependencies]" in text:
-                steps.append(f"{_VENV}/bin/pip install -q -e '.[{extra}]'")
-        if "[dependency-groups]" in text and "\ndev = [" in text:
-            steps.append(f"{_VENV}/bin/pip install -q --group dev")
     return CommandPlan(
         "python", " && ".join(steps), f"{_VENV}/bin/python -m pytest -q -p no:cacheprovider"
     )
+
+
+def _pyproject_steps(text: str, *, has_setup: bool) -> list[str]:
+    """Install the package if it can be built, otherwise only what it depends on."""
+    pip = f"{_VENV}/bin/pip install -q"
+    try:
+        config = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return []
+    project = config.get("project", {})
+    extras = [
+        name
+        for name in ("test", "tests", "dev")
+        if name in project.get("optional-dependencies", {})
+    ]
+    steps = []
+    if has_setup or "build-system" in config:
+        target = f".[{','.join(extras)}]" if extras else "."
+        steps.append(f"{pip} -e {shlex.quote(target)}")
+    else:
+        needed = list(project.get("dependencies", []))
+        for name in extras:
+            needed += project["optional-dependencies"][name]
+        if needed:
+            steps.append(f"{pip} {' '.join(shlex.quote(str(item)) for item in needed)}")
+    groups = [n for n in ("test", "tests", "dev") if n in config.get("dependency-groups", {})]
+    if groups:
+        steps.append(f"{pip} --upgrade pip")  # --group needs pip 25.1
+        steps += [f"{pip} --group {name}" for name in groups]
+    return steps
