@@ -1,7 +1,7 @@
 [project]
 name = "kontexa"
 version = "0.1.0"
-description = "Kontexa AI workspace for software engineers - Backend API"
+description = "Kontexa AI-powered software development platform - API and worker"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

@@ -5,30 +5,26 @@ a decision that replaces another says so.
 
 ## 1. One FastAPI modular monolith
 
-- **Decision**: All backend domains (auth, workspaces, chat, knowledge, connectors, code, agent)
-  live in one FastAPI application under `backend/src/kontexa/`. A second process, the worker,
-  runs from the same codebase.
-- **Reason**: One database transaction boundary, one migration history and one deployable. The
-  project has no scaling need that would justify network calls between services.
+- **Decision**: All backend domains live in one application under `backend/src/kontexa/`, one package
+  per domain. A second process, the worker, runs from the same codebase.
+- **Reason**: One transaction boundary, one migration history and one deployable. The project has no
+  scaling need that would justify network calls between services.
 - **Alternatives**: Microservices, rejected for the operational cost.
-- **Consequences**: Module boundaries are kept by convention: route handlers stay thin and
-  business logic lives in `services/`.
+- **Consequences**: Module boundaries are kept by convention: handlers stay thin, and `codeintel`
+  stays free of database and network access.
 
 ## 2. PostgreSQL with pgvector for everything persistent
 
-- **Decision**: PostgreSQL 16 stores relational data and embeddings (`pgvector`). Alembic
-  migrations in `backend/migrations/` are the only source of truth for the schema.
-  `infrastructure/database/schema.sql` is a bootstrap reference that a test keeps in step with
-  the models.
-- **Reason**: Chunks and their documents change in one transaction, and there is one backup.
-- **Alternatives**: A separate vector database (Pinecone, Qdrant), rejected to avoid keeping two
-  stores in sync.
-- **Consequences**: Vector search performance depends on PostgreSQL (see decision 14).
+- **Decision**: PostgreSQL 16 stores relational data, embeddings (`pgvector`), full-text vectors, the
+  job queue and the event stream. Alembic migrations are the only source of truth for the schema.
+- **Reason**: A file, its symbols and its chunks change in one transaction, and there is one backup.
+- **Alternatives**: A separate vector database, rejected to avoid keeping two stores in sync.
+- **Consequences**: Search performance depends on PostgreSQL (see decision 14).
 
-## 3. Redis only for rate-limit counters
+## 3. Redis holds only disposable data
 
-- **Decision**: Redis holds rate-limit counters. Sessions, jobs and all other state are in
-  PostgreSQL. When Redis is unreachable, rate limiting falls back to per-process memory.
+- **Decision**: Redis holds rate-limit counters and cached searches. When it is unreachable, rate
+  limits fall back to process memory and searches run uncached.
 - **Reason**: Redis can be flushed or lost without losing data.
 - **Consequences**: `/ready` still reports Redis, so a production deployment needs it.
 
@@ -70,83 +66,77 @@ a decision that replaces another says so.
 
 ## 8. OAuth state in a signed HttpOnly cookie
 
-- **Decision**: OAuth `init` stores state, nonce and PKCE verifier in an HMAC-signed, 10-minute
-  cookie; `callback` reads and clears it. Google ID tokens are verified against Google's JWKS.
-  Connector OAuth signs its `state` the same way.
-- **Reason**: The browser previously supplied both the state and its expected value.
+- **Decision**: GitHub sign-in stores state and the PKCE verifier in an HMAC-signed, 10-minute cookie
+  that the callback reads and clears. Connecting repositories is a second consent whose signed state
+  names the workspace and user.
+- **Reason**: The callback can verify that the same browser started the flow. Signing in must not
+  grant access to private code.
 
-## 9. Canned integration responses only in tests
+## 9. No invented results outside tests
 
-- **Decision**: Connectors and OAuth return fake data only when `APP_ENV=test`. Elsewhere a missing
-  provider configuration returns `503 CONNECTOR_NOT_CONFIGURED`.
-- **Reason**: The UI must never show fabricated data as real.
-- **Consequences**: Using connectors locally requires real OAuth apps.
+- **Decision**: Without an AI provider, AI features fail with `AI_NOT_CONFIGURED`; without GitHub
+  settings, connecting answers that it is not configured. Fake GitHub and scripted models exist only
+  in the test suite.
+- **Reason**: The interface must never present made-up data as real.
+- **Consequences**: Trying the AI features locally needs a provider key.
 
-## 10. Server-Sent Events for streaming
+## 10. Server-Sent Events for streaming and live updates
 
-- **Decision**: Chat replies stream over `text/event-stream` from a POST endpoint; the frontend
-  parses the stream with a small incremental parser.
-- **Reason**: Plain HTTP that carries the session cookie; the conversation is one-directional per
-  reply.
-- **Alternatives**: WebSockets, rejected as unnecessary for request/response streaming.
+- **Decision**: Chat streams from a POST endpoint; workspace events stream from a GET endpoint that
+  reads the `events` table and resumes from `Last-Event-ID`.
+- **Reason**: Plain HTTP that carries the session cookie and works with several API instances,
+  because the database is the hand-over point between worker and API.
+- **Alternatives**: WebSockets, unnecessary for one-directional data. Redis pub/sub, rejected because
+  missed messages cannot be replayed.
+- **Consequences**: Each open stream polls every 1.5 seconds.
 
-## 11. Hybrid retrieval with Reciprocal Rank Fusion
+## 11. Hybrid retrieval with rank fusion and feature reranking
 
-- **Decision**: Retrieval combines pgvector cosine similarity with PostgreSQL full-text search
-  (`to_tsvector` / `ts_rank`) and merges the rankings with RRF (k = 60). Fused scores are
-  normalised to 0–1 so the default `min_score` threshold is meaningful.
-- **Reason**: Vector search misses exact identifiers; keyword search misses paraphrases.
-- **Consequences**: There is no semantic-similarity floor, so an unrelated question can still
-  cite the nearest chunk.
+- **Decision**: Vector, full-text and exact symbol/path rankings are merged with weighted Reciprocal
+  Rank Fusion. Call-graph neighbours are added as context. A reranker built from simple features
+  orders the result.
+- **Reason**: Vector search misses exact identifiers, keyword search misses paraphrases, and the
+  scores of the two are not comparable while ranks are.
+- **Alternatives**: A model as reranker, rejected for its added latency and cost on every search.
+- **Consequences**: The result for a query is reproducible and can be tested.
 
 ## 12. Database-backed job queue
 
-- **Decision**: The API inserts `pending` rows into `sync_jobs`; the worker claims them with
-  `SELECT … FOR UPDATE SKIP LOCKED`, retries with exponential backoff (`run_after`), dead-letters
-  after three attempts and requeues jobs whose 10-minute lease expired.
-- **Reason**: Durable and transactional with no extra infrastructure; several workers are safe.
-- **Alternatives**: Celery or a Redis queue, rejected as extra moving parts.
-- **Consequences**: The worker polls (2 s when idle).
+- **Decision**: Jobs are rows claimed with `FOR UPDATE SKIP LOCKED` under a 60-second lease that a
+  heartbeat renews. Deduplication applies to queued jobs only, and jobs with the same key never run
+  in parallel.
+- **Reason**: A job is created in the same transaction as the change that needs it, with no extra
+  infrastructure. A running sync may have read the old commit, so a new push must still queue one.
+- **Alternatives**: Celery or a Redis queue, rejected as extra moving parts; threads in the API,
+  rejected because work would be lost on every restart.
+- **Consequences**: Workers poll once per second when idle, and handlers must be repeatable.
 
-## 13. Human-approved agent changes that are never executed
+## 13. Superseded by decision 21
 
-- **Decision**: An agent task produces a plan bound to `plan_hash = SHA-256(canonical plan)`.
-  Approval must quote the same hash. On approval the agent writes new file contents for the
-  planned files only, builds unified diffs and syntax-checks Python and JSON by parsing them. Test
-  commands are reported as not run. A draft pull request is opened only on request; nothing is
-  merged.
-- **Reason**: Running a repository's tests on the API host would execute untrusted code with the
-  server's network and secrets, and the deployment has no container sandbox.
-- **Consequences**: There is no pre-PR test signal; the repository's own CI runs the tests on the
-  draft PR.
+Earlier versions never executed changes proposed by the agent, because there was no sandbox.
 
 ## 14. Exact cosine search without a vector index
 
-- **Decision**: The unused `ivfflat` index was dropped (migration `20261212_0006`); searches scan
-  one project's chunks exactly.
-- **Reason**: Retrieval orders by cosine distance, which the L2 index never served, and an
-  approximate index filters by tenant only after the nearest-neighbour step.
-- **Consequences**: Cost grows linearly with a project's chunks. Add an HNSW cosine index with
-  iterative scans when a project reaches tens of thousands of chunks.
+- **Decision**: Searches scan the chunks of one repository exactly.
+- **Reason**: An approximate index filters by repository only after the nearest-neighbour step, which
+  loses results, and one repository is small enough to scan.
+- **Consequences**: Cost grows with the size of a repository, which `INDEX_MAX_FILES` bounds. Add an
+  HNSW index with iterative scans before raising that limit substantially.
 
 ## 15. Next.js client app with one API client
 
-- **Decision**: Keep Next.js 16 (App Router) with client components. Signed-in pages share one
-  layout that loads the session, workspace and project once. `src/app/lib/api.ts` is the only
-  place that calls `fetch`: it adds the API base URL, cookies and CSRF, and turns errors into
-  `ApiError`.
-- **Reason**: The app already built and deployed on Vercel; a move to Vite would change routing
-  and hosting for no user-facing gain.
+- **Decision**: Keep Next.js 16 (App Router) with client components. `src/lib/api.ts` is the only
+  place that calls `fetch`.
+- **Reason**: Routing, layouts and deployment already work. A move to Vite would change hosting and
+  routing without a benefit for users: all data sits behind a login, so neither server rendering nor
+  its absence matters.
 - **Consequences**: `NEXT_PUBLIC_API_URL` is fixed at build time.
 
-## 16. In-house client query cache
+## 16. TanStack Query for server state
 
-- **Decision**: A small module (`app/lib/query-cache.ts`, `use-query.ts`) caches list reads with
-  stale-while-revalidate, request de-duplication and refetch on focus. Sidebar links prefetch on
-  hover. The cache is cleared on sign-out.
-- **Reason**: Revisiting a page should not refetch and show skeletons; the app needs no more
-  than this.
-- **Alternatives**: TanStack Query, worth adopting if retries or garbage collection are needed.
+- **Decision**: TanStack Query caches server data; live events invalidate it. It replaced an
+  in-house cache.
+- **Reason**: Polling, invalidation and mutations are central now, and that is what the library does.
 
 ## 17. Markdown rendered without HTML
 
@@ -168,3 +158,31 @@ a decision that replaces another says so.
   runs on `python:3.12-slim` as uid 1001, with uvicorn as PID 1. Compose runs a `migrate` service
   before the API and worker; Render runs `alembic upgrade head` as the pre-deploy command.
 - **Reason**: A smaller non-root image, and the schema is always migrated before the app starts.
+
+## 20. Tree-sitter for code analysis
+
+- **Decision**: One parser driven by per-language tables of node types handles every language.
+- **Reason**: It tolerates syntax errors, and a new language is a table entry instead of a parser.
+- **Alternatives**: Language servers, rejected because they need each project's toolchain and
+  dependencies installed.
+- **Consequences**: References are resolved by name and import, not by types. Names that are too
+  common stay unresolved instead of being guessed.
+
+## 21. Agent changes run only in a locked-down container
+
+- **Decision**: Plans and patches are approved separately, each bound to its hash. Tests run only with
+  `SANDBOX_MODE=docker`, in containers without network, capabilities, credentials or host mounts. The
+  source is copied into a volume.
+- **Reason**: Repository code and generated code are untrusted, and an untested patch is of little
+  use. Copying instead of mounting keeps the host out of reach and works with remote Docker daemons.
+- **Alternatives**: A plain subprocess, rejected because it would expose the worker's secrets.
+- **Consequences**: The worker needs a Docker daemon, which not every platform offers. Without one,
+  patches are marked as not tested. Install commands do have network access.
+
+## 22. Old product data is parked, not dropped
+
+- **Decision**: Migration `20261220_0007` moves the tables of the earlier product to the schema
+  `legacy` and creates the new ones. Accounts, workspaces and members are kept.
+- **Reason**: The move is instant and reversible, and nobody's data disappears during a deploy.
+- **Consequences**: An operator drops the schema when the data is no longer needed. GitHub has to be
+  connected again, because the stored tokens belonged to a different consent.

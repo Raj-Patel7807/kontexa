@@ -13,7 +13,7 @@ AI provider.
 uv sync
 uv run alembic upgrade head
 uv run uvicorn kontexa.main:app --reload --port 8000
-uv run python -m kontexa.worker.main   # separate terminal, for repository syncs
+uv run python -m kontexa.worker.main   # separate terminal: indexing, analyses, tasks
 ```
 
 Run from the `backend/` directory. For the complete environment setup, see
@@ -23,9 +23,6 @@ Run from the `backend/` directory. For the complete environment setup, see
 
 Alembic migrations in `migrations/` are the schema source of truth. See
 [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md#database-changes) for how to add one.
-
-`../infrastructure/database/schema.sql` is an equivalent bootstrap script intended only for a new,
-empty Aiven PostgreSQL service. Do not use it to update an existing application database.
 
 ## Verification
 

@@ -7,7 +7,7 @@ How to set up, run, test and change Kontexa locally. Code style and commit rules
 
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 - Node.js 22+ and npm (the frontend tests use Node's built-in TypeScript type stripping)
-- Docker with Docker Compose
+- git (the worker calls it) and Docker with Docker Compose
 - GNU Make (optional; every target has a direct command below)
 
 ## Configuration
@@ -25,7 +25,19 @@ cp frontend/.env.example frontend/.env.local
 
 On Windows PowerShell use `Copy-Item` with the same paths. The examples work as they are with
 the Compose database and `AI_DEFAULT_PROVIDER=mock`, so no API keys are needed to start. To use
-real models set `AI_DEFAULT_PROVIDER=gemini` and `GEMINI_API_KEY`.
+real models set `AI_DEFAULT_PROVIDER=gemini` and `GEMINI_API_KEY`. With `mock`, connecting public
+repositories, browsing and search work; chat, analyses and tasks answer that no provider is
+configured.
+
+Optional features:
+
+- **Private repositories, GitHub sign-in, publishing**: create a GitHub OAuth app whose callback URL
+  is `http://localhost:3000` (the origin, no path) and set `GITHUB_CLIENT_ID` and
+  `GITHUB_CLIENT_SECRET`.
+- **Running repository tests in agent tasks**: set `SANDBOX_MODE=docker` for the worker. It uses the
+  `docker` command, so Docker must be running.
+- **Webhooks**: GitHub must reach the API, for example through a tunnel. Set
+  `GITHUB_WEBHOOK_SECRET` and follow [DEPLOYMENT.md](DEPLOYMENT.md#before-the-first-deploy).
 
 Notes:
 
@@ -54,6 +66,11 @@ make logs
 make down      # keeps the database volume; add -v to the compose command to wipe it
 ```
 
+Shell variables such as `AI_DEFAULT_PROVIDER`, `GEMINI_API_KEY` and `GITHUB_CLIENT_ID` are passed to
+the containers. Add `-f infrastructure/docker/docker-compose.sandbox.yml` to let the worker run
+repository tests; on Linux also set `DOCKER_GID` to the group that owns the Docker socket. The
+overlay gives the worker control over Docker, which is equivalent to root on the host.
+
 `make up` builds the images the first time but does not rebuild them; run `make docker-build`
 after code changes, or add `--build` to the compose command.
 
@@ -70,7 +87,8 @@ cd frontend && npm run dev                            # separate terminal
 - Frontend: http://localhost:3000
 - API: http://localhost:8000 (readiness `/ready`, OpenAPI docs `/docs`)
 
-The worker is only needed for repository syncs. Document uploads are processed in the request.
+Indexing, analyses and agent tasks wait until a worker runs. `make dev` starts API, worker and
+frontend together.
 
 ## Verify
 
@@ -82,15 +100,15 @@ The worker is only needed for repository syncs. Document uploads are processed i
 | Backend types | `make typecheck` | `cd backend && uv run mypy` |
 | Backend tests | `make test-backend` | `cd backend && uv run pytest` |
 | Backend coverage | `make coverage` | `cd backend && uv run pytest --cov=kontexa --cov-report=term-missing` |
-| Migration heads | `make db-check` | `cd backend && uv run alembic heads` |
+| Models match migrations | `make db-check` | `cd backend && uv run alembic check` |
 | Frontend lint | `make lint` | `cd frontend && npm run lint` |
 | Frontend types | `make typecheck` | `cd frontend && npm run typecheck` |
 | Frontend tests | `make test-frontend` | `cd frontend && npm test` |
 | Frontend build | `make build` | `cd frontend && npm run build` |
 
-- Backend tests need no running PostgreSQL or Redis; connections are mocked and migrations are
-  checked offline.
-- Integration tests against a real database run when `KONTEXA_TEST_DATABASE_URL` points at a
+- Unit tests need no running services.
+- Integration tests cover the API, worker, indexing, analyses, tasks and webhooks with a local git
+  repository, a fake GitHub and a scripted model. They run when `KONTEXA_TEST_DATABASE_URL` points at a
   disposable, migrated PostgreSQL + pgvector database (CI does this with a service container):
 
   ```bash
@@ -110,12 +128,12 @@ The worker is only needed for repository syncs. Document uploads are processed i
 
 ## Database changes
 
-1. Change the models in `backend/src/kontexa/database/models.py`.
+1. Change the models in `backend/src/kontexa/database/models/`.
 2. `make db-revision MSG="describe the change"` and review the generated file in
    `backend/migrations/versions/`. Write a working `downgrade()`.
 3. `make db-upgrade`, then `make db-downgrade` and `make db-upgrade` again to check both
    directions.
-4. Add any new table to `infrastructure/database/schema.sql` (a test checks it lists every table).
+4. `make db-check` must report no difference.
 
 Other targets: `db-current`, `db-history`, `db-stamp`. Never run them against a production
 database from a laptop.
@@ -126,9 +144,9 @@ database from a laptop.
 
 1. Gitleaks secret scan.
 2. Backend (`backend.yml`): `uv sync --locked`, ruff check, ruff format check, mypy,
-   `alembic heads`, pytest with a PostgreSQL service.
-3. Frontend (`frontend.yml`): `npm ci`, lint, typecheck, `npm test`, build.
-4. Infrastructure (`infrastructure.yml`): Compose config and image builds, migrations on a clean
+   `alembic check`, pytest with a PostgreSQL service.
+3. Frontend (`frontend.yml`): `npm ci`, dependency audit, lint, typecheck, `npm test`, build.
+4. Infrastructure (`infrastructure.yml`): Compose config, image builds including `sandbox-worker`, migrations on a clean
    PostgreSQL, container start-up and HTTP health probes.
 
 ## Troubleshooting
@@ -143,4 +161,8 @@ database from a laptop.
 | Signed in but every request returns 401 | The session cookie is not sent. Open the frontend and API on the same host name (`localhost` for both, not `127.0.0.1` for one). |
 | The frontend calls the wrong API | `NEXT_PUBLIC_API_URL` is fixed at build time. Rebuild after changing it. |
 | `tsc` errors mention `.next/types` | Stale build output after removing a page. Delete `frontend/.next` and rerun. |
-| Repository sync stays `pending` | The worker is not running. Start it, or check `docker compose logs worker`. |
+| Indexing, an analysis or a task stays queued | The worker is not running. Start it and check `/worker/health` and its log. |
+| "No AI provider is configured" | `AI_DEFAULT_PROVIDER` is `mock`. Set a provider and its key on the API and the worker. |
+| Tests of a task are "not run" | `SANDBOX_MODE` is `disabled`, or no test command was detected. Set one in the repository settings. |
+| "Docker is not available to the worker" | The worker has no `docker` command or may not use the socket. Use the sandbox overlay and check `DOCKER_GID`. |
+| Semantic search is missing after a sync | The embedding provider failed; the repository shows a warning. Fix the key and sync again. |

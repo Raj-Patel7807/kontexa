@@ -1,262 +1,236 @@
 # Architecture
 
-How Kontexa is built and how its parts talk to each other. Reasons behind the main choices are in
-[DECISIONS.md](DECISIONS.md); feature status is in [PRD.md](PRD.md#feature-status).
+How Kontexa is built and how its parts work together. The reasons behind the main choices are in
+[DECISIONS.md](DECISIONS.md); operations are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Overview
+## Processes
 
-```mermaid
-flowchart LR
-    Browser["Browser<br/>Next.js client app"]
-    subgraph Backend["Backend (one codebase)"]
-        API["FastAPI API<br/>uvicorn"]
-        Worker["Worker<br/>python -m kontexa.worker.main"]
-    end
-    PG[("PostgreSQL 16<br/>+ pgvector")]
-    Redis[("Redis<br/>rate limits")]
-    AI["AI provider<br/>Gemini / OpenAI / mock"]
-    GH["GitHub API"]
-    LIN["Linear API"]
-
-    Browser -- "HTTPS, cookie + CSRF<br/>JSON and SSE" --> API
-    API --> PG
-    API --> Redis
-    API --> AI
-    API --> GH
-    API --> LIN
-    Worker -- "claims sync_jobs" --> PG
-    Worker --> GH
-    Worker --> AI
-    GH -- "push webhook" --> API
-```
-
-| Part | Code | Runs as |
+| Process | Runs | Responsibility |
 | :--- | :--- | :--- |
-| Frontend | `frontend/` | Next.js 16 app. Every page is a client component that calls the API directly. |
-| API | `backend/src/kontexa/` | FastAPI on uvicorn, port 8000. |
-| Worker | `backend/src/kontexa/worker/` | Separate process from the same image; runs repository syncs. |
-| Database | `backend/migrations/` | PostgreSQL 16 with `pgvector`. Holds all persistent state. |
-| Redis | `core/security_middleware.py` | Rate-limit counters only. |
+| Frontend | `frontend/`, Next.js | Client-rendered app that calls the API directly |
+| API | `uvicorn kontexa.main:app` | JSON endpoints, chat streaming, live events, webhooks |
+| Worker | `python -m kontexa.worker.main` | Indexing, analyses, agent tasks |
+| PostgreSQL 16 + pgvector | | All persistent state: data, vectors, job queue, events |
+| Redis | | Rate-limit counters and cached searches; safe to lose |
 
-There is no message broker, no separate vector database and no server-side rendering of data.
+API and worker share one codebase and image. Both are stateless, so each can run several instances.
 
-## Backend layout
+## Backend packages
 
 ```text
 backend/src/kontexa/
-├── main.py           App factory: middleware, routers, exception handlers
-├── api/              Route handlers (one file per area) and shared dependencies (deps.py)
-├── services/         Business logic, one service per domain
-├── schemas/          Pydantic request and response models
-├── database/         SQLAlchemy models, async session, Redis client
-├── core/             Settings, security helpers, logging, middleware, metrics, errors
-├── ai/               AI gateway, providers, retries, prompt templates
-├── chat/             Conversation context window and SSE event helpers
-├── knowledge/        Text extraction, chunking, file validation, storage, hybrid retrieval
-├── code/             Source parsing (Python AST, regex for JS/TS) and code chunking
-├── connectors/       GitHub and Linear clients, token encryption, file filters
-├── tools/            Tool registry and plan hashing
-├── sandbox/          Temporary workspace for agent patches (syntax checks only)
-└── worker/           Job polling, job handlers, retry and lease recovery
+├── main.py         Application factory: middleware, routers, error handlers
+├── api/            Route handlers and dependencies (session, workspace role, CSRF)
+├── schemas/        Request and response models shared by handlers
+├── services/       Accounts, GitHub sign-in, workspaces and members
+├── github/         GitHub REST client, workspace connection, webhook handling
+├── repositories/   Connecting, git checkouts, indexer, file and symbol queries
+├── codeintel/      Language grammars, parser, chunker, reference graph, file filters
+├── retrieval/      Hybrid search and citation checks
+├── ai/             Gateway, providers, retries, structured output
+├── agent/          Read-only repository tools and the exploration loop
+├── chat/           Conversations and grounded answers
+├── analysis/       Explain, bugs, tests, review, investigation, static rules
+├── tasks/          State machine, planner, executor, publisher
+├── sandbox/        Test command detection and locked-down containers
+├── worker/         Job queue, handlers, worker process
+├── database/       Models, sessions, Redis client
+└── core/           Settings, security, logging, metrics, events, errors
 ```
 
-Route handlers parse input, check access through dependencies and call a service. Services own
-the queries and the rules. The API is served under `/api/v1`; the same routers are also mounted
-without the prefix for backward compatibility.
+Handlers check access and translate between HTTP and domain packages; rules and queries live in the
+domain packages. `codeintel` has no database or network access, which keeps it easy to test.
 
-## Authentication and tenancy
+## Data model
 
-- **Sessions**: `POST /api/v1/auth/login` sets an `HttpOnly` session cookie holding a random
-  token. The database stores only its SHA-256 hash (`user_sessions`). Passwords are hashed with
-  PBKDF2-HMAC-SHA256, 600,000 iterations.
-- **Google and GitHub login**: `auth/{provider}/init` returns the provider URL and stores state,
-  nonce and PKCE verifier in a signed, short-lived cookie. The frontend callback page posts the
-  `code` back to `auth/{provider}/callback`. Google ID tokens are verified against Google's keys.
-- **CSRF**: every state-changing request with a session needs `X-CSRF-Token`, an HMAC-signed token
-  from `GET /auth/csrf`. A test fails if any such route lacks the check.
-- **Workspaces**: users belong to workspaces with a role: `viewer` < `member` < `admin` <
-  `owner`. Projects sit inside a workspace and group documents, repositories and tasks.
-- **Isolation**: every tenant-owned row has a `workspace_id`. The `api/deps.py` dependencies
-  resolve the caller's membership and required role before a handler runs, and every service
-  query filters by workspace (and project where relevant). Cross-tenant requests are covered by
-  integration tests.
-- **Production cookies**: the frontend and API are on different origins, so cookies are
-  `Secure; SameSite=None` in production.
-
-## Request flow
-
-1. The browser calls `${NEXT_PUBLIC_API_URL}/api/v1/...` through `frontend/src/app/lib/api.ts`,
-   which sends cookies and attaches the CSRF token to writes.
-2. Middleware adds a request id, security headers and rate limiting (per client IP, stricter for
-   login, registration and OAuth).
-3. Dependencies load the session user, check workspace membership and role, and verify CSRF.
-4. The service runs its queries in one database session, committed at the end of the request.
-5. Errors are returned as JSON with `detail`, `code` and `request_id`; the frontend shows the
-   message and redirects to login on 401.
-
-## Database
-
-Alembic migrations in `backend/migrations/versions/` define the schema (one linear chain of six
-revisions). The ORM has 25 tables:
+Every row that belongs to a tenant carries a `workspace_id` or hangs off a row that does.
 
 | Area | Tables |
 | :--- | :--- |
-| Users and access | `users`, `user_sessions`, `workspaces`, `workspace_members`, `workspace_invitations`, `projects` |
-| Chat | `conversations`, `messages`, `message_parts`, `memory_entries` |
-| Knowledge | `documents`, `document_versions`, `document_chunks` (with `vector(1536)` embeddings) |
-| Integrations | `integrations` (encrypted OAuth tokens), `repositories`, `sync_jobs` |
-| Context graph | `context_nodes`, `context_edges` |
-| Agent and tools | `tools`, `approvals`, `agent_runs` |
-| AI accounting and audit | `ai_providers`, `ai_models`, `ai_usage`, `audit_logs` |
+| Access | `users`, `user_sessions`, `workspaces`, `workspace_members`, `github_connections` |
+| Code index | `repositories`, `repository_files`, `code_symbols`, `code_edges`, `code_chunks` |
+| Chat | `conversations`, `messages`, `project_memories` |
+| Analyses | `analysis_runs`, `analysis_findings` |
+| Agent tasks | `tasks`, `task_plans`, `task_approvals`, `task_executions` |
+| Platform | `jobs`, `events`, `webhook_deliveries`, `ai_usage`, `audit_logs` |
 
-Every migration has a downgrade, and CI applies, rolls back and re-applies them on PostgreSQL.
+`code_chunks` holds both search representations: a `vector(1536)` embedding and a full-text vector.
+Deleting a repository removes its index, conversations, analyses and tasks.
 
-## AI gateway
+Databases created by earlier versions keep their old product tables in the schema `legacy`; nothing
+reads them. See [DEPLOYMENT.md](DEPLOYMENT.md#upgrading-from-the-earlier-product).
 
-`ai/gateway.py` is the single entry point for completions, streaming and embeddings. It picks the
-provider from `AI_DEFAULT_PROVIDER`, retries transient failures with backoff, enforces a prompt
-size limit and records token usage in `ai_usage`.
+## Authentication and authorization
 
-| Provider | Use |
+- Sign-in by email and password or GitHub. The session is a random token in an `HttpOnly` cookie;
+  the database stores only its hash.
+- Every state-changing request needs an HMAC-signed `X-CSRF-Token`; a test fails if a route lacks
+  the check.
+- A dependency resolves the caller's role before the handler runs, and lookups filter by workspace,
+  so another tenant's id answers 404.
+
+| Role | May |
 | :--- | :--- |
-| `gemini` | Production default: `gemini-3.6-flash` for chat, `gemini-embedding-2` (1536 dimensions) for embeddings. |
-| `openai` | Alternative provider over the same interface. |
-| `mock` | Deterministic replies and embeddings for development and tests. Refused in production. |
+| viewer | Read everything in the workspace |
+| member | Connect and sync repositories, chat, run analyses, create tasks, ask for a new plan |
+| admin | Approve plans, publish patches and reviews, manage repository settings, GitHub and members |
+| owner | Everything, including deleting the workspace |
 
-Providers call the vendor HTTP APIs with `httpx`; no vendor SDK is installed.
+Repository access uses a separate GitHub OAuth consent per workspace. The token is encrypted with
+AES-256-GCM and handed to git through its environment, never through arguments or a config file.
 
-## Chat
-
-1. The frontend creates a conversation, then posts the user message to
-   `conversations/{id}/messages/stream`.
-2. The API saves the message, builds the context from recent messages (bounded by message count
-   and characters), and streams tokens from the gateway as Server-Sent Events.
-3. When the stream finishes, the assistant message and token usage are saved. If the user stops
-   the reply, the user message stays saved and the partial reply is not.
-
-Chat answers from the model and the conversation only. Answers that cite documents come from
-Knowledge (below).
-
-## Knowledge ingestion and retrieval
-
-```mermaid
-flowchart LR
-    U["Upload or paste text"] --> V["Validate type and size"]
-    V --> E["Extract text<br/>(Markdown, text, PDF, code, CSV, JSON, YAML)"]
-    E --> H{"Same content hash<br/>already indexed?"}
-    H -- yes --> D["Return existing document"]
-    H -- no --> C["Chunk ~2000 chars<br/>with ~200 overlap"]
-    C --> M["Embed chunks<br/>(AI gateway)"]
-    M --> S[("document_chunks")]
-```
-
-- Ingestion runs inside the upload request; the `sync_jobs` row it writes is a record, not a
-  queued job. Files are limited to 25 MB.
-- **Retrieval** (`knowledge/hybrid.py`): the question is embedded, then a cosine-similarity search
-  and a PostgreSQL full-text search run within the project. The two rankings are merged with
-  Reciprocal Rank Fusion and normalised to 0–1.
-- **Answering** (`services/rag.py`): chunks above `min_score` are passed to the model as clearly
-  delimited, untrusted context with an instruction to cite them. The response lists the cited
-  chunks so the UI can open the exact passage. If nothing matches, the answer is marked as not
-  grounded.
-
-## GitHub and Linear
-
-- **Connecting**: a workspace admin starts OAuth from Connections. The provider redirects to the
-  frontend callback page, which posts `code` and the signed `state` to the API. Tokens are
-  encrypted with AES-256-GCM (`CONNECTOR_ENCRYPTION_KEY`) before they are stored.
-- **Repositories**: linking a GitHub repository to a project and pressing Sync queues a
-  `github_repo_sync` job. The worker downloads the files, skips ignored and binary files, parses
-  code into symbols and chunks, embeds them and removes chunks for deleted files. Syncs are
-  incremental.
-- **Webhook**: `POST /api/v1/webhooks/github` checks the `X-Hub-Signature-256` HMAC; a push to
-  the default branch queues a sync.
-- **Code search and Q&A**: `code/search` and `code/query` retrieve indexed code chunks and answer
-  with file and line citations. Developer workflows (explain code or architecture, investigate a
-  bug, suggest tests, review a diff) reuse the same retrieval with task-specific prompts.
-- **Context graph**: `context-graph/sync-linear-github` reads Linear issues and links each one to
-  the GitHub pull request on its branch. Nodes and edges are stored per workspace and can be
-  queried and browsed.
-
-## Agent tasks and approvals
+## Jobs
 
 ```mermaid
 sequenceDiagram
-    actor Dev as Developer
     participant API
-    participant AI as AI gateway
-    participant GH as GitHub
-    Dev->>API: POST tasks/plan (goal)
-    API->>AI: plan files to change
-    API-->>Dev: plan + plan_hash
-    Dev->>API: POST tasks/{id}/approve (plan_hash)
-    API->>AI: new contents for planned files
-    API->>API: diffs + Python/JSON syntax checks
-    API-->>Dev: patch and check results
-    Dev->>API: POST pull-requests/create-draft
-    API->>GH: branch, commit, draft PR
+    participant PG as PostgreSQL
+    participant W as Worker
+    API->>PG: change + job in one transaction
+    W->>PG: claim (FOR UPDATE SKIP LOCKED), 60 s lease
+    loop while running
+        W->>PG: renew lease
+        W->>PG: append events
+    end
+    W->>PG: result, or retry with backoff
+    API->>PG: read new events
+    API-->>API: stream them to browsers (SSE)
 ```
 
-- The plan hash binds the approval to exactly what the developer saw; any change to the plan
-  invalidates it. Task state is stored in `agent_runs`.
-- Patches touch only the planned files, inside a temporary directory with path-traversal checks.
-  Test commands are never executed on the server.
-- The tool registry (`tools/`) classifies tools by risk; write tools need an approval before they
-  run, and executions are written to `audit_logs`.
+- Job kinds: `index`, `analysis`, `investigate`, `task.plan`, `task.execute`, `task.publish`.
+- If a worker dies, its lease expires and another worker takes the job. Handlers can be repeated.
+- Jobs with the same deduplication key are queued once and never run in parallel, so ten pushes in a
+  row cause one or two syncs of a repository.
+- Transient errors are retried with exponential backoff, at most three attempts. Permanent errors
+  are shown to the user at once.
 
-## Background worker
+Progress is written to `events`. The browser keeps one `EventSource` per workspace and
+refreshes the affected queries when an event arrives; `Last-Event-ID` closes gaps after a reconnect.
 
-- Polls `sync_jobs` every 2 seconds when idle and claims one due job with
-  `FOR UPDATE SKIP LOCKED`, so several workers can run safely.
-- Failed jobs are retried with exponential backoff and jitter (2 s base, 300 s cap) and
-  dead-lettered after three attempts; the repository is then marked `error`.
-- A job left `running` for more than 10 minutes (for example after a crash) is reset to
-  `pending`.
-- On SIGTERM the worker finishes its current job and exits.
+## Indexing
 
-## API surface
+`repositories/indexer.py` brings the index up to date with the head of the selected branch:
 
-The interactive OpenAPI documentation is served at `/docs` on the API. Main route groups, all
-under `/api/v1`:
+1. Fetch the latest commit without history into a temporary directory.
+2. Collect indexable text files, up to the configured limits.
+3. Compare content hashes with `repository_files`; parse and chunk only new and changed files.
+4. `codeintel/parser.py` walks the Tree-sitter syntax tree and returns symbols with signature,
+   documentation and line range, plus raw references: calls, imports and base classes.
+5. `codeintel/graph.py` resolves references to targets. Same-file and imported definitions win over
+   others with the same name; names with too many candidates are left unresolved.
+6. Files, symbols, edges and chunks are committed together.
+7. Chunks without a vector are embedded and committed batch by batch. A provider failure leaves a
+   warning on the repository and does not fail the sync.
+
+## Retrieval
+
+```mermaid
+flowchart LR
+    Q[Question] --> V[Vector similarity]
+    Q --> L[Full-text]
+    Q --> E[Symbols and paths<br/>named in the question]
+    V & L & E --> F[Weighted RRF]
+    F --> G[Add call-graph<br/>neighbours]
+    G --> R[Rerank]
+    R --> D[Drop overlaps]
+    D --> X[Excerpts with reasons]
+```
+
+All legs are restricted to one repository. Without a working embedding provider, the search
+continues on the other legs and reports itself as degraded. Results are cached in Redis under a key
+that includes the repository's index version, so a sync invalidates them.
+
+`retrieval/grounding.py` checks every citation of an answer against the indexed files. Citations to
+unknown files or lines are shown as unverified.
+
+## AI gateway
+
+`ai/gateway.py` is the only way to a model, for text, streams and embeddings. It retries transient
+failures, limits the prompt size and records tokens per workspace and feature in `ai_usage`.
+`ai/structured.py` builds on it to return JSON that validates against a Pydantic model, with one
+repair attempt.
+
+A provider implements the interface in `ai/interfaces.py`; `gemini` and `openai` exist, the latter
+for any compatible endpoint. `mock` serves development without keys: it produces word-hash vectors,
+and refuses structured output instead of inventing results.
+
+## Analyses
+
+| Kind | Input | Method |
+| :--- | :--- | :--- |
+| Explain | File or symbol | Source plus its dependencies and callers |
+| Bugs | File or symbol | Static rules and model findings, merged |
+| Tests | File or symbol | Existing tests as style reference; output must parse |
+| Review | Pull request, commit or diff | Static rules on added lines, then the model with surrounding code |
+| Investigate | One finding | Bounded exploration with read-only tools, then a verdict |
+
+Findings must point to existing lines and, in a review, to lines of the diff. Low-confidence findings
+are dropped. With `auto_review` enabled, pull request webhooks start reviews.
+
+## Agent tasks
+
+`tasks/state.py` defines the states (diagram in the [README](../README.md#agent-tasks)) and changes
+them with a conditional update, so two requests cannot act on the same state.
+
+1. **Plan**: the explorer reads the repository with read-only tools (search, read, list, symbols and references),
+   then writes steps, files, risks and acceptance criteria. The plan records its base commit.
+2. **Approve**: an admin approves the plan's hash.
+3. **Execute**: a temporary checkout of the base commit. Each step returns search-and-replace edits
+   that must match exactly once, limited to files in the plan.
+4. **Test**: install and test commands come from the repository settings or are detected. Failures
+   go back to the model, at most three times.
+5. **Verify**: syntax of changed files, a secret scan and the acceptance criteria.
+6. **Publish**: an admin approves the patch's hash. A draft pull request is opened on a new branch.
+
+### Test sandbox
+
+Repository code never runs in the worker process. With `SANDBOX_MODE=docker`, the source is copied
+into a throwaway volume and each command runs in a container that has:
+
+- an unprivileged user, no capabilities, no privilege escalation and a read-only root filesystem;
+- limits on memory, CPU, processes and time;
+- network access only for dependency installation, and none while tests run;
+- no host mounts, credentials or environment of the worker.
+
+`SANDBOX_RUNTIME` selects a stronger runtime such as gVisor. With `SANDBOX_MODE=disabled`, the task
+continues and the patch is marked as not tested.
+
+## API
+
+Everything is under `/api/v1`; `/docs` on a running server lists every endpoint.
 
 | Group | Paths |
 | :--- | :--- |
-| Health | `/live`, `/ready`, `/health` (also at the root, with `/worker/health` and `/metrics`) |
-| Auth | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/csrf`, `/auth/{google,github}/{init,callback}` |
-| Workspaces | `/workspaces`, `/workspaces/{ws}`, `/workspaces/{ws}/members`, `/workspaces/{ws}/projects` |
-| Chat | `/workspaces/{ws}/conversations`, `.../{id}/messages`, `.../{id}/messages/stream` |
-| Knowledge | `/workspaces/{ws}/projects/{p}/documents` (list, create, upload, chunks, delete), `.../rag/retrieve`, `.../rag/query` |
-| Connectors | `/workspaces/{ws}/connectors`, `.../{provider}/oauth/{init,callback}`, `.../{provider}/repositories`, `.../repositories/link` |
-| Repositories | `/workspaces/{ws}/projects/{p}/repositories`, `.../{id}/sync`, `.../{id}/jobs` |
-| Code and workflows | `.../projects/{p}/code/{search,query}`, `.../projects/{p}/workflows/*` |
-| Agent | `.../projects/{p}/tasks`, `.../tasks/plan`, `.../tasks/{id}/approve`, `.../tools`, `.../tools/approvals`, `.../pull-requests/*` |
-| Context graph | `/workspaces/{ws}/context-graph/{nodes,query,sync-linear-github}` |
-| Privacy | `/workspaces/{ws}/privacy/export`, `/workspaces/{ws}/privacy/purge` |
-| AI | `/ai/models`, `/ai/health`, `/ai/completions`, `/ai/embeddings`, `/ai/templates` |
-| Webhooks | `/webhooks/github` |
+| Auth | `/auth/{register,login,logout,me,csrf}`, `/auth/github/{init,callback}` |
+| Workspaces | `/workspaces`, `/workspaces/{ws}`, `.../members`, `.../overview`, `.../usage`, `.../events` |
+| GitHub | `/workspaces/{ws}/github`, `.../github/{authorize,callback}`, `/webhooks/github` |
+| Repositories | `/workspaces/{ws}/repositories`, `.../{id}`, `.../{id}/{sync,files,file,symbols,search,branches,commits,pulls,issues,memories}` |
+| Chat | `.../repositories/{id}/{chat,conversations}` |
+| Analyses | `.../repositories/{id}/analyses`, `.../findings/{id}`, `.../findings/{id}/investigate` |
+| Tasks | `/workspaces/{ws}/tasks`, `.../{id}/{approve-plan,request-changes,retry,cancel,publish}` |
+| Health | `/live`, `/ready`, `/health` (also at the root), and at the root `/worker/health`, `/metrics` |
+
+Errors have the shape `{"detail", "code", "request_id"}`.
 
 ## Frontend
 
 ```text
 frontend/src/
-├── app/
-│   ├── page.tsx, login/, register/   Public pages
-│   ├── auth/*/callback               OAuth login callbacks
-│   ├── (app)/                        Signed-in pages: chat, knowledge, connectors, settings,
-│   │                                 code, tasks, pull-requests, workflows, context-graph, tools
-│   └── lib/                          API client, domain clients, query cache, Markdown, SSE parser
-├── components/                       App shell, command menu, brand/ (logo), feature components,
-│                                     ui/ primitives
-└── tests/                            node:test unit tests
+├── app/            Routes: (auth) sign-in, (app)/(main) workspace pages,
+│                   (app)/repositories/[id] repository studio
+├── components/     ui/ primitives, shell/, studio/, analysis/, tasks/, settings/, auth/
+├── lib/            API client, SSE reader, query hooks, types, Markdown and diff parsers
+└── tests/          Unit tests for lib/
 ```
 
-- `(app)/layout.tsx` wraps signed-in pages in `WorkspaceProvider` (session, workspaces, projects,
-  role) and `AppShell` (sidebar, switchers, Ctrl/Cmd+K command menu).
-- Navigation is client-side; list data is cached in memory and refreshed in the background.
-- Model output and documents are rendered by an HTML-free Markdown renderer.
+- `lib/api.ts` is the only place that calls `fetch`: base URL, cookies, CSRF token, typed errors.
+- TanStack Query holds server state; live events invalidate it.
+- Model output is rendered by a Markdown renderer that produces no raw HTML.
 
 ## Observability
 
-- Logs are plain text with a request id on every line; tokens, keys and passwords are redacted.
-- `/metrics` exposes per-process Prometheus counters for background jobs.
-- `/ready` checks PostgreSQL and Redis and is the platform health check.
+- Log lines carry the request id that is also returned as `x-request-id`. Tokens, keys and
+  passwords are redacted.
+- `/worker/health` reports due and running jobs and how long the oldest one has waited.
+- `/metrics` exposes Prometheus counters of the API process.
+- `audit_logs` records approvals, publishing and changes to connections and repositories.

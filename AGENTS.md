@@ -23,7 +23,7 @@ Never conceal a discrepancy between documentation and code. Acknowledge and reco
 - **Inspect Before Editing**: Read relevant source code, tests, migrations, and docs before proposing or writing changes.
 - **Preserve Working Implementation**: Do not rewrite sound existing code for stylistic or arbitrary preferences.
 - **Modular Monolith**: Maintain all backend domains within a single FastAPI application. Do not introduce microservices without clear, measured operational necessity.
-- **Strict Status Truthfulness**: Never claim a feature is `Implemented` unless user-reachable code is functional and covered by passing tests. Features with only database models or scaffolding must be marked `Partial` or `Planned`.
+- **Strict Status Truthfulness**: Document a feature only when user-reachable code is functional and covered by passing tests.
 - **Layer Boundaries**:
     - Route handlers parse inputs, enforce authorization, and return response models. Business logic belongs in dedicated domain services.
     - Third-party AI/LLM SDKs must remain strictly behind provider domain abstractions.
@@ -46,7 +46,7 @@ Never conceal a discrepancy between documentation and code. Acknowledge and reco
 2. **Implement**: Build the smallest complete vertical slice. Keep interfaces typed and explicit.
 3. **Test**: Write or update tests covering success, failure, validation, and boundary conditions.
 4. **Verify**: Run the full verification suite before declaring complete.
-5. **Synchronize Docs**: Update the feature status in `docs/PRD.md` and the relevant design documents whenever behavior or contracts change.
+5. **Synchronize Docs**: Update `README.md` and the relevant documents in `docs/` whenever behavior or contracts change.
 
 ---
 
@@ -82,5 +82,5 @@ npm run build
 ## 5. Required Reading Before Modifying Code
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before writing or refactoring code.
-- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), and [docs/PRD.md](docs/PRD.md) before making architectural changes.
+- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DECISIONS.md](docs/DECISIONS.md) before making architectural changes.
 - Read [SECURITY.md](SECURITY.md) before modifying authentication, permissions, or external integrations.
