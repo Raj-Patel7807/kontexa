@@ -1,4 +1,4 @@
-"""Pydantic schemas for workspaces, projects, memberships, and role-based access control."""
+"""Pydantic schemas for workspaces, memberships, and role-based access control."""
 
 import re
 import uuid
@@ -113,45 +113,3 @@ class UpdateMemberRoleRequest(BaseModel):
     """Payload to update a member's role within a workspace."""
 
     role: str = Field(description="New role: owner, admin, member, viewer")
-
-
-# --- Project Schemas ---
-
-
-class ProjectCreateRequest(BaseModel):
-    """Payload to create a new project within a workspace."""
-
-    name: str = Field(min_length=2, max_length=100, description="Project display name")
-    slug: SlugString | None = Field(
-        default=None,
-        description="Project URL slug unique per workspace. Auto-generated from name if omitted.",
-    )
-    description: str | None = Field(
-        default=None, max_length=1000, description="Optional project description"
-    )
-
-
-class ProjectUpdateRequest(BaseModel):
-    """Payload to update project details."""
-
-    name: str | None = Field(
-        default=None, min_length=2, max_length=100, description="Updated project display name"
-    )
-    slug: SlugString | None = Field(default=None, description="Updated project slug")
-    description: str | None = Field(default=None, max_length=1000)
-    status: str | None = Field(default=None, description="Project status: active, archived")
-
-
-class ProjectResponse(BaseModel):
-    """Public representation of a project entity."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    workspace_id: uuid.UUID
-    name: str
-    slug: str
-    description: str | None
-    status: str
-    created_at: datetime
-    updated_at: datetime

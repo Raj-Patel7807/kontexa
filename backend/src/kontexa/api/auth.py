@@ -216,65 +216,6 @@ async def get_csrf(
 
 
 @router.get(
-    "/google/init",
-    summary="Initialize Google OIDC login",
-    description="Generates state, nonce, PKCE challenge, and Google authorization URL.",
-)
-async def google_oauth_init(
-    response: Response,
-    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> dict[str, str]:
-    """Initialize Google OIDC authorization code + PKCE flow."""
-    state = secrets.token_urlsafe(24)
-    nonce = secrets.token_urlsafe(24)
-    verifier, challenge = generate_pkce_pair()
-    url = oauth_service.get_google_auth_url(state=state, nonce=nonce, code_challenge=challenge)
-    _set_oauth_tx_cookie(
-        response,
-        {"provider": "google", "state": state, "nonce": nonce, "code_verifier": verifier},
-        settings,
-    )
-    return {"authorization_url": url}
-
-
-@router.post(
-    "/google/callback",
-    response_model=AuthSessionResponse,
-    summary="Complete Google OIDC login",
-)
-async def google_oauth_callback(
-    request: Request,
-    response: Response,
-    code: Annotated[str, Query()],
-    state: Annotated[str, Query()],
-    oauth_service: Annotated[OAuthLoginService, Depends(get_oauth_login_service)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> AuthSessionResponse:
-    """Validate Google OIDC callback and establish HttpOnly session."""
-    transaction = _pop_oauth_tx(request, response, "google", settings)
-    user, session_token, csrf_token = await oauth_service.handle_google_callback(
-        code=code,
-        state=state,
-        transaction=transaction,
-        user_agent=request.headers.get("user-agent"),
-        ip_address=request.client.host if request.client else None,
-    )
-    _set_session_cookie(response, session_token, settings)
-    return AuthSessionResponse(
-        user=UserProfileResponse(
-            id=user.id,
-            email=user.email,
-            name=user.name,
-            avatar_url=user.avatar_url,
-            is_active=user.is_active,
-            created_at=user.created_at,
-        ),
-        csrf_token=csrf_token,
-    )
-
-
-@router.get(
     "/github/init",
     summary="Initialize GitHub OAuth login",
     description="Generates state and GitHub authorization URL for user authentication.",
@@ -286,8 +227,11 @@ async def github_oauth_init(
 ) -> dict[str, str]:
     """Initialize GitHub OAuth App user login flow."""
     state = secrets.token_urlsafe(24)
-    url = oauth_service.get_github_auth_url(state=state)
-    _set_oauth_tx_cookie(response, {"provider": "github", "state": state}, settings)
+    verifier, challenge = generate_pkce_pair()
+    url = oauth_service.get_github_auth_url(state=state, code_challenge=challenge)
+    _set_oauth_tx_cookie(
+        response, {"provider": "github", "state": state, "code_verifier": verifier}, settings
+    )
     return {"authorization_url": url}
 
 

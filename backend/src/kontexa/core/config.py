@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     )
 
     # Application metadata
-    app_name: str = Field(default="Kontexa Backend", description="Application name")
-    app_version: str = Field(default="0.1.0", description="Application version")
+    app_name: str = Field(default="Kontexa", description="Application name")
+    app_version: str = Field(default="1.0.0", description="Application version")
     app_env: Literal["development", "staging", "production", "test"] = Field(
         default="development", description="Current execution environment"
     )
@@ -112,7 +112,7 @@ class Settings(BaseSettings):
         description="Default vector embedding model identifier",
     )
     ai_request_timeout_seconds: float = Field(
-        default=30.0,
+        default=90.0,
         gt=0,
         description="Maximum timeout in seconds for outbound AI provider API requests",
     )
@@ -127,20 +127,9 @@ class Settings(BaseSettings):
         description="Exponential backoff factor for retrying AI provider calls",
     )
     ai_max_prompt_chars: int = Field(
-        default=32000,
+        default=240_000,
         gt=0,
-        description="Maximum allowed character length for incoming chat prompts",
-    )
-    ai_context_window_max_messages: int = Field(
-        default=20,
-        ge=2,
-        le=100,
-        description="Maximum number of historical conversation messages to include in LLM context",
-    )
-    ai_context_window_max_chars: int = Field(
-        default=24000,
-        ge=1000,
-        description="Maximum aggregate character budget for historical conversation turns",
+        description="Maximum size of one model request, including code context",
     )
     openai_api_key: str | None = Field(
         default=None,
@@ -174,55 +163,65 @@ class Settings(BaseSettings):
     )
     connector_encryption_key: str = Field(
         default="kontexa-dev-connector-encryption-key-32b!",
-        description="AES-256 master key for encrypting integration OAuth tokens at rest",
+        description="AES-256 master key for encrypting GitHub tokens at rest",
     )
-    github_client_id: str | None = Field(
-        default=None,
-        description="GitHub OAuth App or GitHub App client ID",
-    )
+    github_client_id: str | None = Field(default=None, description="GitHub OAuth app client ID")
     github_client_secret: str | None = Field(
-        default=None,
-        description="GitHub OAuth App or GitHub App client secret (stored server-side only)",
+        default=None, description="GitHub OAuth app client secret (server-side only)"
     )
     github_webhook_secret: str | None = Field(
-        default="dev-github-webhook-secret-kontexa",
-        description="HMAC SHA-256 secret for validating inbound GitHub webhook payloads",
-    )
-    github_redirect_uri: str = Field(
-        default="http://localhost:3000/connectors/github/callback",
-        description="Authorized OAuth redirect URI for GitHub connector",
-    )
-    linear_client_id: str | None = Field(
         default=None,
-        description="Linear OAuth App client ID",
-    )
-    linear_client_secret: str | None = Field(
-        default=None,
-        description="Linear OAuth App client secret (stored server-side only)",
-    )
-    linear_webhook_secret: str | None = Field(
-        default="dev-linear-webhook-secret-kontexa",
-        description="HMAC SHA-256 secret for validating inbound Linear webhook payloads",
-    )
-    linear_redirect_uri: str = Field(
-        default="http://localhost:3000/connectors/linear/callback",
-        description="Authorized OAuth redirect URI for Linear connector",
-    )
-    google_client_id: str | None = Field(
-        default=None,
-        description="Google OAuth 2.0 / OIDC client ID",
-    )
-    google_client_secret: str | None = Field(
-        default=None,
-        description="Google OAuth 2.0 / OIDC client secret (server-side only)",
-    )
-    google_redirect_uri: str = Field(
-        default="http://localhost:3000/auth/google/callback",
-        description="Authorized OAuth redirect URI for Google OIDC login",
+        description="HMAC secret of the GitHub webhook; webhooks are rejected while it is unset",
     )
     github_login_redirect_uri: str = Field(
         default="http://localhost:3000/auth/github/callback",
-        description="Authorized OAuth redirect URI for GitHub user login",
+        description="OAuth redirect URI for signing in",
+    )
+    github_redirect_uri: str = Field(
+        default="http://localhost:3000/settings/github/callback",
+        description="OAuth redirect URI for connecting repositories",
+    )
+    github_base_url: str = Field(
+        default="https://github.com", description="GitHub web and git host"
+    )
+    github_api_base: str = Field(
+        default="https://api.github.com", description="GitHub REST API base URL"
+    )
+
+    # Indexing
+    index_max_files: int = Field(default=5000, gt=0, description="Files indexed per repository")
+    index_max_file_bytes: int = Field(
+        default=512_000, gt=0, description="Larger files are not indexed"
+    )
+
+    # Worker
+    worker_concurrency: int = Field(
+        default=2, ge=1, le=32, description="Jobs one worker process runs at the same time"
+    )
+    worker_job_timeout_seconds: int = Field(
+        default=1800, gt=0, description="Hard limit for a single background job"
+    )
+
+    # Sandbox for repository tests. Repository code never runs outside a container.
+    sandbox_mode: Literal["disabled", "docker"] = Field(
+        default="disabled",
+        description="'docker' runs tests in locked-down containers on the worker host",
+    )
+    sandbox_runtime: str | None = Field(
+        default=None, description="Optional container runtime, e.g. 'runsc' for gVisor"
+    )
+    sandbox_timeout_seconds: int = Field(default=300, gt=0, description="Limit per test command")
+    sandbox_memory: str = Field(default="1536m", description="Memory limit of a test container")
+    sandbox_cpus: float = Field(default=1.0, gt=0, description="CPU limit of a test container")
+    sandbox_images: dict[str, str] = Field(
+        default={
+            "python": "python:3.12-slim",
+            "node": "node:22-slim",
+            "go": "golang:1.24",
+            "rust": "rust:1-slim",
+            "java": "maven:3-eclipse-temurin-21",
+        },
+        description="Container image per toolchain",
     )
 
     @model_validator(mode="after")
@@ -275,11 +274,6 @@ class Settings(BaseSettings):
                     "CONNECTOR_ENCRYPTION_KEY must be changed from the dev default in production."
                 )
 
-            if self.github_webhook_secret == "dev-github-webhook-secret-kontexa":
-                raise ValueError(
-                    "GITHUB_WEBHOOK_SECRET must be changed from the dev default in production."
-                )
-
             for name, value in (
                 ("CSRF_SECRET", self.csrf_secret),
                 ("CONNECTOR_ENCRYPTION_KEY", self.connector_encryption_key),
@@ -289,17 +283,11 @@ class Settings(BaseSettings):
 
             # Each configured OAuth provider must redirect to the public HTTPS frontend.
             redirects = (
-                (self.google_client_id, "GOOGLE_REDIRECT_URI", self.google_redirect_uri),
-                (
-                    self.github_client_id,
-                    "GITHUB_LOGIN_REDIRECT_URI",
-                    self.github_login_redirect_uri,
-                ),
-                (self.github_client_id, "GITHUB_REDIRECT_URI", self.github_redirect_uri),
-                (self.linear_client_id, "LINEAR_REDIRECT_URI", self.linear_redirect_uri),
+                ("GITHUB_LOGIN_REDIRECT_URI", self.github_login_redirect_uri),
+                ("GITHUB_REDIRECT_URI", self.github_redirect_uri),
             )
-            for client_id, name, uri in redirects:
-                if client_id and (not uri.startswith("https://") or "localhost" in uri):
+            for name, uri in redirects if self.github_client_id else ():
+                if not uri.startswith("https://") or "localhost" in uri:
                     raise ValueError(f"{name} must be a public https:// URL in production.")
 
             # Login and the connector share one GitHub OAuth app, which has a single callback

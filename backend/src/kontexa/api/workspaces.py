@@ -1,4 +1,4 @@
-"""FastAPI route handlers for workspaces, memberships, and projects."""
+"""FastAPI route handlers for workspaces and memberships."""
 
 import uuid
 from typing import Annotated
@@ -13,9 +13,6 @@ from kontexa.api.deps import (
 from kontexa.database.models.users import User
 from kontexa.schemas.workspaces import (
     AddMemberRequest,
-    ProjectCreateRequest,
-    ProjectResponse,
-    ProjectUpdateRequest,
     UpdateMemberRoleRequest,
     WorkspaceCreateRequest,
     WorkspaceDetailResponse,
@@ -25,7 +22,7 @@ from kontexa.schemas.workspaces import (
 )
 from kontexa.services.workspaces import WorkspaceService
 
-router = APIRouter(prefix="/workspaces", tags=["Workspaces & Projects"])
+router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 
 
 # --- Workspace Routes ---
@@ -178,101 +175,4 @@ async def remove_member(
     """Remove a member or leave workspace. Requires Admin/Owner unless removing oneself."""
     await ws_service.remove_workspace_member(
         workspace_id=workspace_id, user_id=user.id, target_user_id=target_user_id
-    )
-
-
-# --- Workspace Project Routes ---
-
-
-@router.get(
-    "/{workspace_id}/projects",
-    response_model=list[ProjectResponse],
-    summary="List workspace projects",
-)
-async def list_projects(
-    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-    user: Annotated[User, Depends(get_current_user)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> list[ProjectResponse]:
-    """List all projects scoped to the workspace."""
-    projects = await ws_service.list_projects(workspace_id=workspace_id, user_id=user.id)
-    return [ProjectResponse.model_validate(p) for p in projects]
-
-
-@router.post(
-    "/{workspace_id}/projects",
-    response_model=ProjectResponse,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_csrf)],
-    summary="Create project in workspace",
-)
-async def create_project(
-    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-    payload: ProjectCreateRequest,
-    user: Annotated[User, Depends(get_current_user)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> ProjectResponse:
-    """Create a new project. Requires Member or higher role in workspace."""
-    project = await ws_service.create_project(
-        workspace_id=workspace_id, user_id=user.id, payload=payload
-    )
-    return ProjectResponse.model_validate(project)
-
-
-@router.get(
-    "/{workspace_id}/projects/{project_id}",
-    response_model=ProjectResponse,
-    summary="Get project by ID",
-)
-async def get_project(
-    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-    project_id: Annotated[uuid.UUID, Path(description="Target project identifier")],
-    user: Annotated[User, Depends(get_current_user)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> ProjectResponse:
-    """Get project details ensuring strict workspace tenancy."""
-    project = await ws_service.get_project(
-        workspace_id=workspace_id, project_id=project_id, user_id=user.id
-    )
-    return ProjectResponse.model_validate(project)
-
-
-@router.patch(
-    "/{workspace_id}/projects/{project_id}",
-    response_model=ProjectResponse,
-    dependencies=[Depends(require_csrf)],
-    summary="Update project details",
-)
-async def update_project(
-    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-    project_id: Annotated[uuid.UUID, Path(description="Target project identifier")],
-    payload: ProjectUpdateRequest,
-    user: Annotated[User, Depends(get_current_user)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> ProjectResponse:
-    """Update project details. Requires Member or higher."""
-    project = await ws_service.update_project(
-        workspace_id=workspace_id,
-        project_id=project_id,
-        user_id=user.id,
-        payload=payload,
-    )
-    return ProjectResponse.model_validate(project)
-
-
-@router.delete(
-    "/{workspace_id}/projects/{project_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_csrf)],
-    summary="Delete project",
-)
-async def delete_project(
-    workspace_id: Annotated[uuid.UUID, Path(description="Target workspace identifier")],
-    project_id: Annotated[uuid.UUID, Path(description="Target project identifier")],
-    user: Annotated[User, Depends(get_current_user)],
-    ws_service: Annotated[WorkspaceService, Depends(get_workspace_service)],
-) -> None:
-    """Soft delete a project. Requires Admin or Owner role."""
-    await ws_service.soft_delete_project(
-        workspace_id=workspace_id, project_id=project_id, user_id=user.id
     )

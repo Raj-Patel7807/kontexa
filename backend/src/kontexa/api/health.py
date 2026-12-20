@@ -2,18 +2,23 @@
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.core.config import settings
 from kontexa.core.health import ComponentHealth, check_component
 from kontexa.core.metrics import metrics_registry
+from kontexa.database.models import Job
 from kontexa.database.redis import check_redis_connection
-from kontexa.database.session import check_database_connection
+from kontexa.database.session import check_database_connection, get_db
 
 router = APIRouter(tags=["Health"])
+
+WORKER_DELAY_SECONDS = 120
 
 
 class LivenessResponse(BaseModel):
@@ -142,28 +147,36 @@ def _to_response(component: ComponentHealth) -> DependencyHealthResponse:
     return DependencyHealthResponse(status=component.status, latency_ms=component.latency_ms)
 
 
-@router.get(
-    "/worker/health",
-    summary="Worker process health probe",
-    description="Reports background worker dependency readiness separately from API health.",
-)
-async def worker_health_check() -> dict[str, object]:
-    """Report background worker dependency readiness."""
-    db_health, redis_health = await asyncio.gather(
-        check_component("worker_database", check_database_connection),
-        check_component("worker_redis", check_redis_connection),
+class WorkerHealth(BaseModel):
+    """State of the job queue. A growing wait means that no worker is processing jobs."""
+
+    status: Literal["ok", "delayed"]
+    queued: int
+    running: int
+    oldest_wait_seconds: int
+
+
+@router.get("/worker/health", summary="Background job queue health")
+async def worker_health_check(db: Annotated[AsyncSession, Depends(get_db)]) -> WorkerHealth:
+    """Report how many jobs wait and for how long."""
+    now = datetime.now(UTC)
+    due = (Job.status == "queued") & (Job.run_after <= now)
+    queued, running, oldest = (
+        await db.execute(
+            select(
+                func.count().filter(due),
+                func.count().filter(Job.status == "running"),
+                func.min(Job.run_after).filter(due),
+            )
+        )
+    ).one()
+    wait = int((now - oldest).total_seconds()) if oldest else 0
+    return WorkerHealth(
+        status="delayed" if wait > WORKER_DELAY_SECONDS else "ok",
+        queued=queued,
+        running=running,
+        oldest_wait_seconds=wait,
     )
-    all_ok = db_health.status == "ok" and redis_health.status == "ok"
-    return {
-        "status": "ok" if all_ok else "degraded",
-        "service": "kontexa-worker",
-        "environment": settings.app_env,
-        "timestamp": datetime.now(UTC).isoformat(),
-        "dependencies": {
-            "database": {"status": db_health.status, "latency_ms": db_health.latency_ms},
-            "redis": {"status": redis_health.status, "latency_ms": redis_health.latency_ms},
-        },
-    }
 
 
 @router.get(

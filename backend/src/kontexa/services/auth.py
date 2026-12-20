@@ -26,6 +26,7 @@ from kontexa.schemas.auth import (
     RegisterRequest,
     WorkspaceMembershipSummary,
 )
+from kontexa.services.workspaces import create_personal_workspace
 
 
 @cache
@@ -59,6 +60,8 @@ class AuthService:
             is_active=True,
         )
         self.db.add(new_user)
+        await self.db.flush()
+        await create_personal_workspace(self.db, new_user)
         await self.db.commit()
         await self.db.refresh(new_user)
         return new_user

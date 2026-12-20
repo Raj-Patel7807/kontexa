@@ -1,6 +1,7 @@
-"""Workspaces and projects domain service for tenancy isolation and resource management."""
+"""Workspace tenancy: CRUD, membership and role checks."""
 
 import logging
+import secrets
 import uuid
 from datetime import UTC, datetime
 
@@ -8,14 +9,11 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.core.exceptions import ConflictError, PermissionDeniedError, ResourceNotFoundError
-from kontexa.database.models.projects import Project
 from kontexa.database.models.users import User
 from kontexa.database.models.workspaces import Workspace, WorkspaceMember
 from kontexa.schemas.workspaces import (
     ROLE_HIERARCHY,
     AddMemberRequest,
-    ProjectCreateRequest,
-    ProjectUpdateRequest,
     WorkspaceCreateRequest,
     WorkspaceMemberResponse,
     WorkspaceRole,
@@ -27,8 +25,23 @@ from kontexa.schemas.workspaces import (
 logger = logging.getLogger(__name__)
 
 
+async def create_personal_workspace(db: AsyncSession, user: User) -> Workspace:
+    """Give a new account a workspace of its own, so it can connect a repository right away."""
+    workspace = Workspace(
+        name=f"{user.name}'s workspace"[:100],
+        slug=f"{generate_slug_from_name(user.name)[:40]}-{secrets.token_hex(4)}",
+    )
+    db.add(workspace)
+    await db.flush()
+    db.add(
+        WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role=str(WorkspaceRole.OWNER))
+    )
+    await db.flush()
+    return workspace
+
+
 class WorkspaceService:
-    """Service encapsulating tenant isolation, workspace CRUD, members, and project management."""
+    """Service encapsulating tenant isolation, workspace CRUD and members."""
 
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -384,134 +397,4 @@ class WorkspaceService:
             WorkspaceMember.user_id == target_user_id,
         )
         await self.db.execute(stmt)
-        await self.db.commit()
-
-    # --- Project Operations ---
-
-    async def list_projects(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[Project]:
-        """List active non-deleted projects scoped strictly to the given workspace."""
-        await self.require_workspace_access(
-            workspace_id, user_id, required_role=WorkspaceRole.VIEWER
-        )
-
-        query = (
-            select(Project)
-            .where(
-                Project.workspace_id == workspace_id,
-                Project.deleted_at.is_(None),
-            )
-            .order_by(Project.created_at.desc())
-        )
-        res = await self.db.execute(query)
-        return list(res.scalars().all())
-
-    async def get_project(
-        self, workspace_id: uuid.UUID, project_id: uuid.UUID, user_id: uuid.UUID
-    ) -> Project:
-        """Fetch project ensuring both workspace scoping and user access; raises 404 on mismatch."""
-        await self.require_workspace_access(
-            workspace_id, user_id, required_role=WorkspaceRole.VIEWER
-        )
-
-        query = select(Project).where(
-            Project.id == project_id,
-            Project.workspace_id == workspace_id,
-            Project.deleted_at.is_(None),
-        )
-        res = await self.db.execute(query)
-        project = res.scalar_one_or_none()
-        if not project:
-            raise ResourceNotFoundError(
-                f"Project {project_id} not found in workspace {workspace_id}."
-            )
-        return project
-
-    async def create_project(
-        self,
-        workspace_id: uuid.UUID,
-        user_id: uuid.UUID,
-        payload: ProjectCreateRequest,
-    ) -> Project:
-        """Create a new project within a workspace. Requires MEMBER or above."""
-        await self.require_workspace_access(
-            workspace_id, user_id, required_role=WorkspaceRole.MEMBER
-        )
-
-        slug = payload.slug or generate_slug_from_name(payload.name)
-
-        # Check unique constraint on (workspace_id, slug)
-        existing_query = select(Project.id).where(
-            Project.workspace_id == workspace_id,
-            Project.slug == slug,
-            Project.deleted_at.is_(None),
-        )
-        existing = (await self.db.execute(existing_query)).scalar_one_or_none()
-        if existing:
-            raise ConflictError(f"Project with slug '{slug}' already exists in this workspace.")
-
-        project = Project(
-            workspace_id=workspace_id,
-            name=payload.name,
-            slug=slug,
-            description=payload.description,
-            status="active",
-        )
-        self.db.add(project)
-        await self.db.commit()
-        await self.db.refresh(project)
-        return project
-
-    async def update_project(
-        self,
-        workspace_id: uuid.UUID,
-        project_id: uuid.UUID,
-        user_id: uuid.UUID,
-        payload: ProjectUpdateRequest,
-    ) -> Project:
-        """Update project details. Requires MEMBER or above."""
-        await self.require_workspace_access(
-            workspace_id, user_id, required_role=WorkspaceRole.MEMBER
-        )
-
-        project = await self.get_project(workspace_id, project_id, user_id)
-
-        if payload.slug and payload.slug != project.slug:
-            existing = (
-                await self.db.execute(
-                    select(Project.id).where(
-                        Project.workspace_id == workspace_id,
-                        Project.slug == payload.slug,
-                        Project.id != project_id,
-                        Project.deleted_at.is_(None),
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing:
-                raise ConflictError(
-                    f"Project slug '{payload.slug}' already exists in this workspace."
-                )
-            project.slug = payload.slug
-
-        if payload.name:
-            project.name = payload.name
-        if payload.description is not None:
-            project.description = payload.description
-        if payload.status:
-            project.status = payload.status
-
-        project.updated_at = datetime.now(UTC)
-        await self.db.commit()
-        await self.db.refresh(project)
-        return project
-
-    async def soft_delete_project(
-        self, workspace_id: uuid.UUID, project_id: uuid.UUID, user_id: uuid.UUID
-    ) -> None:
-        """Soft delete a project. Requires ADMIN or OWNER."""
-        await self.require_workspace_access(
-            workspace_id, user_id, required_role=WorkspaceRole.ADMIN
-        )
-
-        project = await self.get_project(workspace_id, project_id, user_id)
-        project.deleted_at = datetime.now(UTC)
         await self.db.commit()

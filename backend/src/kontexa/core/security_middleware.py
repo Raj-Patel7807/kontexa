@@ -9,6 +9,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
+from kontexa.core.logging import request_id_ctx
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Attach standard HTTP security headers to every outbound API response."""
@@ -36,7 +38,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 _CREDENTIAL_ROUTES = ("/auth/login", "/auth/register")
-_OAUTH_PREFIXES = ("/auth/google/", "/auth/github/")
+_OAUTH_PREFIX = "/auth/github/"
+# Requests that make the AI provider or a worker spend money.
+_EXPENSIVE_ROUTES = ("/chat", "/analyses", "/investigate", "/tasks")
 
 
 def _is_credential_route(path: str) -> bool:
@@ -45,7 +49,7 @@ def _is_credential_route(path: str) -> bool:
     Session reads such as /auth/me and /auth/csrf run on every page load, so they use the
     general API limit; otherwise ordinary browsing would lock a signed-in user out.
     """
-    return path.endswith(_CREDENTIAL_ROUTES) or any(p in path for p in _OAUTH_PREFIXES)
+    return path.endswith(_CREDENTIAL_ROUTES) or _OAUTH_PREFIX in path
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -54,14 +58,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def __init__(
         self,
         app: ASGIApp,
-        default_limit: int = 120,
+        default_limit: int = 600,
         auth_limit: int = 20,
+        expensive_limit: int = 30,
         window_seconds: int = 60,
         enabled: bool = True,
     ) -> None:
         super().__init__(app)
-        self.default_limit = default_limit
-        self.auth_limit = auth_limit
+        self.limits = {"api": default_limit, "auth": auth_limit, "ai": expensive_limit}
         self.window_seconds = window_seconds
         self.enabled = enabled
         self._hits: dict[str, list[float]] = defaultdict(list)
@@ -73,19 +77,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         client_ip = request.client.host if request.client else "unknown"
-        is_auth_route = _is_credential_route(request.url.path)
-        bucket = "auth" if is_auth_route else "api"
-        limit = self.auth_limit if is_auth_route else self.default_limit
+        path = request.url.path
+        bucket = "api"
+        if _is_credential_route(path):
+            bucket = "auth"
+        elif request.method == "POST" and path.endswith(_EXPENSIVE_ROUTES):
+            bucket = "ai"
 
         key = f"rl:{client_ip}:{bucket}"
-        if await self._count(key) > limit:
+        if await self._count(key) > self.limits[bucket]:
             return JSONResponse(
                 status_code=429,
                 content={
-                    "error": {
-                        "code": "RATE_LIMIT_EXCEEDED",
-                        "message": "Too many requests. Please retry later.",
-                    }
+                    "detail": "Too many requests. Wait a minute and try again.",
+                    "code": "RATE_LIMIT_EXCEEDED",
+                    "request_id": request_id_ctx.get() or "-",
                 },
                 headers={"Retry-After": str(self.window_seconds)},
             )
