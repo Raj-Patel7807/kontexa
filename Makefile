@@ -9,7 +9,7 @@ COMPOSE_FILE := infrastructure/docker/docker-compose.yml
 help: ## Display available Makefile commands and descriptions
 	@echo "Kontexa Development Commands:"
 	@echo "  make setup            - Install backend (uv) and frontend (npm) dependencies"
-	@echo "  make dev              - Run backend and frontend local development servers"
+	@echo "  make dev              - Run the API, the worker and the frontend"
 	@echo "  make up / down / logs - Start, stop, or tail Docker Compose services"
 	@echo "  make test             - Run backend and frontend test suites"
 	@echo "  make test-backend     - Run backend pytest suite"
@@ -27,7 +27,7 @@ help: ## Display available Makefile commands and descriptions
 	@echo "  make db-revision      - Create a new Alembic revision (MSG='...')"
 	@echo "  make db-current       - Show current Alembic revision"
 	@echo "  make db-history       - Show Alembic migration history"
-	@echo "  make db-check         - Verify Alembic single linear head"
+	@echo "  make db-check         - Compare the models with the migrated database"
 	@echo "  make db-stamp         - Stamp database with head revision"
 	@echo "  make docker-build     - Build Docker Compose images"
 	@echo "  make docker-up        - Start Docker Compose stack in background"
@@ -39,7 +39,8 @@ setup: ## Install backend and frontend dependencies
 	cd frontend && npm install
 
 dev: ## Run development environment locally
-	cd backend && uv run uvicorn kontexa.main:app --reload --port 8000 & \
+	(cd backend && uv run uvicorn kontexa.main:app --reload --port 8000) & \
+	(cd backend && uv run python -m kontexa.worker.main) & \
 	cd frontend && npm run dev
 
 up: docker-up ## Alias for docker-up
@@ -94,8 +95,8 @@ db-current: ## Show current Alembic revision
 db-history: ## Show Alembic migration history
 	cd backend && uv run alembic history
 
-db-check: ## Verify Alembic heads
-	cd backend && uv run alembic heads
+db-check: ## Compare the models with the migrated database
+	cd backend && uv run alembic check
 
 db-stamp: ## Stamp database with head revision
 	cd backend && uv run alembic stamp head
@@ -113,5 +114,4 @@ docker-logs: ## Tail Docker Compose logs
 	docker compose -f $(COMPOSE_FILE) logs -f
 
 clean: ## Remove caches and build artifacts
-	@echo "Cleaning cache and build directories..."
-	@for /d /r . %%d in (__pycache__ .pytest_cache .ruff_cache .next) do @if exist "%%d" rd /s /q "%%d" 2>nul || true
+	rm -rf backend/.pytest_cache backend/.ruff_cache backend/.mypy_cache frontend/.next

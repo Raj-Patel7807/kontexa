@@ -1,5 +1,6 @@
 # Backend API and worker image. Build from the repository root.
-# Stage 1 resolves locked runtime dependencies with uv; stage 2 is a slim, non-root runtime.
+# The default target runs the API and the worker. The "sandbox-worker" target adds the Docker CLI
+# for workers that run repository tests in containers.
 FROM python:3.12-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.1 /uv /bin/uv
@@ -18,12 +19,17 @@ COPY backend/src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     FORWARDED_ALLOW_IPS=127.0.0.1
+
+# The worker clones repositories with git.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 1001 kontexa \
     && useradd --system --uid 1001 --gid kontexa --home-dir /app/backend kontexa
@@ -34,10 +40,18 @@ COPY --from=builder /opt/venv /opt/venv
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./
 
-# The local storage adapter writes uploads here; the directory must be writable by the app user.
-RUN mkdir -p data/uploads && chown -R kontexa:kontexa data
-
 USER kontexa
+
+
+# Needs access to a Docker daemon: mount a socket or set DOCKER_HOST, and SANDBOX_MODE=docker.
+FROM base AS sandbox-worker
+
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
+
+CMD ["python", "-m", "kontexa.worker.main"]
+
+
+FROM base AS runtime
 
 EXPOSE 8000
 

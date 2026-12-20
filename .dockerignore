@@ -11,9 +11,6 @@ tmp/
 **/.pytest_cache
 **/.ruff_cache
 **/.mypy_cache
-backend/data/
-backend/certificates/
-certificates/
 .playwright-mcp/
 .vscode/
 .idea/

@@ -63,16 +63,13 @@ jobs:
               working-directory: backend
               run: uv run mypy
 
-            - name: Verify Alembic migration consistency
-              working-directory: backend
-              run: uv run alembic heads
-
             - name: Apply, roll back and re-apply migrations on clean PostgreSQL
               working-directory: backend
               run: |
                   uv run alembic upgrade head
                   uv run alembic downgrade base
                   uv run alembic upgrade head
+                  uv run alembic check
 
             - name: Run Pytest (unit and PostgreSQL integration tests)
               working-directory: backend

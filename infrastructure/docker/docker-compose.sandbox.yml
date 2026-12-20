@@ -1,0 +1,19 @@
+# Lets the worker run repository tests in containers:
+#   docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d --build
+#
+# Access to the Docker socket is equivalent to root on the host. Use it on a development machine or
+# on a host that runs nothing else.
+services:
+    worker:
+        build:
+            context: ../..
+            dockerfile: infrastructure/docker/backend.Dockerfile
+            target: sandbox-worker
+        image: kontexa-sandbox-worker:local
+        environment:
+            SANDBOX_MODE: docker
+        group_add:
+            # Group that owns /var/run/docker.sock: 0 on Docker Desktop, `getent group docker` on Linux.
+            - "${DOCKER_GID:-0}"
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock

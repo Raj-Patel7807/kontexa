@@ -25,6 +25,9 @@ jobs:
             - name: Build container images
               run: docker compose -f "$COMPOSE_FILE" build
 
+            - name: Build the sandbox worker image
+              run: docker build --target sandbox-worker -f infrastructure/docker/backend.Dockerfile .
+
             - name: Start PostgreSQL and Redis
               run: docker compose -f "$COMPOSE_FILE" up -d --wait postgres redis
 
