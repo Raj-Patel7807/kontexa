@@ -144,17 +144,6 @@ class ModelNotFoundError(KontexaError):
         )
 
 
-class PromptTemplateError(KontexaError):
-    """Raised when prompt template validation, version resolution, or rendering fails."""
-
-    def __init__(self, message: str, code: str = "PROMPT_TEMPLATE_ERROR") -> None:
-        super().__init__(
-            message=message,
-            code=code,
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-
-
 def map_provider_error(exc: Exception, provider: str) -> AIProviderError:
     """Normalize vendor, HTTP, and socket exceptions into sanitized domain AIProviderError.
 
@@ -206,3 +195,17 @@ def map_provider_error(exc: Exception, provider: str) -> AIProviderError:
         status_code=status.HTTP_502_BAD_GATEWAY,
         retryable=False,
     )
+
+
+def provider_error_from_status(status_code: int, body: str, provider: str) -> AIProviderError:
+    """Map a provider's HTTP error so that rate limits and outages are retried."""
+    detail = f"HTTP {status_code}: {body[:300]}"
+    if status_code in (401, 403):
+        return AIAuthenticationError(message=detail, provider=provider)
+    if status_code == 429:
+        return AIRateLimitError(message=detail, provider=provider)
+    if status_code >= 500:
+        return AIProviderUnavailableError(message=detail, provider=provider)
+    error = AIInvalidRequestError(message=detail, provider=provider)
+    error.safe_message = error.message = "The AI provider rejected the request."
+    return error

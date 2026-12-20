@@ -28,6 +28,19 @@ from kontexa.ai.models import calculate_token_cost
 logger = logging.getLogger(__name__)
 
 
+def _usage(model: str, raw: dict[str, Any]) -> TokenUsage:
+    prompt = int(raw.get("prompt_tokens", 0))
+    completion = int(raw.get("completion_tokens", 0))
+    cost_usd, cost_cents = calculate_token_cost(model, prompt, completion)
+    return TokenUsage(
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        total_tokens=prompt + completion,
+        cost_usd=cost_usd,
+        cost_cents=cost_cents,
+    )
+
+
 class OpenAIProvider(BaseAIProvider):
     """Production provider adapter communicating with OpenAI or OpenAI-compatible REST endpoints.
 
@@ -93,6 +106,8 @@ class OpenAIProvider(BaseAIProvider):
             "max_tokens": request.max_tokens,
             "stream": False,
         }
+        if request.json_output:
+            payload["response_format"] = {"type": "json_object"}
 
         start_time = time.perf_counter()
         try:
@@ -119,29 +134,14 @@ class OpenAIProvider(BaseAIProvider):
                 provider=self.provider_name,
             )
 
-        content = choices[0].get("message", {}).get("content", "")
+        content = choices[0].get("message", {}).get("content") or ""
         finish_reason = choices[0].get("finish_reason", "stop")
-
-        # Parse and normalize token accounting
-        raw_usage = data.get("usage", {})
-        prompt_tokens = int(raw_usage.get("prompt_tokens", 0))
-        completion_tokens = int(raw_usage.get("completion_tokens", 0))
-        total_tokens = int(raw_usage.get("total_tokens", prompt_tokens + completion_tokens))
-
-        cost_usd, cost_cents = calculate_token_cost(model_name, prompt_tokens, completion_tokens)
-        usage = TokenUsage(
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            total_tokens=total_tokens,
-            cost_usd=cost_usd,
-            cost_cents=cost_cents,
-        )
 
         return LLMResponse(
             content=content,
             model=model_name,
             provider=self.provider_name,
-            usage=usage,
+            usage=_usage(model_name, data.get("usage", {})),
             finish_reason=finish_reason,
             latency_ms=latency_ms,
         )
@@ -159,6 +159,7 @@ class OpenAIProvider(BaseAIProvider):
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
             "stream": True,
+            "stream_options": {"include_usage": True},
         }
 
         try:
@@ -179,11 +180,15 @@ class OpenAIProvider(BaseAIProvider):
 
                         try:
                             chunk_data = json.loads(data_str)
+                            if raw_usage := chunk_data.get("usage"):
+                                yield LLMStreamChunk(
+                                    delta="", model=model_name, usage=_usage(model_name, raw_usage)
+                                )
                             choices = chunk_data.get("choices", [])
                             if not choices:
                                 continue
 
-                            delta = choices[0].get("delta", {}).get("content", "")
+                            delta = choices[0].get("delta", {}).get("content") or ""
                             finish_reason = choices[0].get("finish_reason")
                             if delta or finish_reason:
                                 yield LLMStreamChunk(

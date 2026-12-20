@@ -8,7 +8,6 @@ typed with Pydantic for validation and serialization integrity.
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from enum import StrEnum
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -55,8 +54,9 @@ class LLMRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     messages: list[LLMMessage] = Field(description="Ordered list of conversation messages")
-    system_prompt: str | None = Field(
-        default=None, description="Optional overriding system instruction"
+    system_prompt: str | None = Field(default=None, description="System instruction")
+    json_output: bool = Field(
+        default=False, description="Ask the provider to return a single JSON object"
     )
     model: str | None = Field(
         default=None, description="Target model identifier (falls back to provider default)"
@@ -67,12 +67,6 @@ class LLMRequest(BaseModel):
     max_tokens: int = Field(default=4096, gt=0, description="Upper bound on generation tokens")
     timeout_seconds: float | None = Field(
         default=None, gt=0, description="Per-request timeout overriding gateway default"
-    )
-    stream: bool = Field(
-        default=False, description="Flag indicating if streaming chunk response is requested"
-    )
-    metadata: dict[str, Any] = Field(
-        default_factory=dict, description="Audit and correlation metadata for tracking"
     )
 
 

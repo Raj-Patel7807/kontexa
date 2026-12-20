@@ -9,7 +9,12 @@ from typing import Any
 
 import httpx
 
-from kontexa.ai.exceptions import AIAuthenticationError, AIProviderError, map_provider_error
+from kontexa.ai.exceptions import (
+    AIAuthenticationError,
+    AIProviderError,
+    map_provider_error,
+    provider_error_from_status,
+)
 from kontexa.ai.interfaces import (
     BaseAIProvider,
     EmbeddingRequest,
@@ -29,7 +34,7 @@ logger = logging.getLogger(__name__)
 # text-embedding-004 are shut down. Override with GEMINI_MODEL / GEMINI_EMBEDDING_MODEL.
 DEFAULT_CHAT_MODEL = "gemini-3.6-flash"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2"
-# Must match the vector(1536) column in document_chunks; 1536 is a supported Gemini size.
+# Must match the vector(1536) column in code_chunks; 1536 is a supported Gemini size.
 EMBEDDING_DIMENSIONS = 1536
 
 
@@ -37,6 +42,20 @@ def _unit(vector: list[float]) -> list[float]:
     """L2-normalise: Gemini only guarantees unit length for the full 3072-d output."""
     norm = math.sqrt(sum(x * x for x in vector))
     return [x / norm for x in vector] if norm else vector
+
+
+def _usage(model: str, meta: dict[str, Any]) -> TokenUsage:
+    """Token accounting from usageMetadata; thinking tokens are billed as output."""
+    prompt = int(meta.get("promptTokenCount", 0))
+    completion = int(meta.get("candidatesTokenCount", 0)) + int(meta.get("thoughtsTokenCount", 0))
+    cost_usd, cost_cents = calculate_token_cost(model, prompt, completion)
+    return TokenUsage(
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        total_tokens=prompt + completion,
+        cost_usd=cost_usd,
+        cost_cents=cost_cents,
+    )
 
 
 class GeminiProvider(BaseAIProvider):
@@ -75,6 +94,8 @@ class GeminiProvider(BaseAIProvider):
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Convert normalized LLMMessages into Gemini systemInstruction and contents."""
         system_parts: list[dict[str, str]] = []
+        if request.system_prompt:
+            system_parts.append({"text": request.system_prompt})
         contents: list[dict[str, Any]] = []
         for msg in request.messages:
             if msg.role == "system":
@@ -96,7 +117,8 @@ class GeminiProvider(BaseAIProvider):
             "contents": contents,
             "generationConfig": {
                 "temperature": request.temperature,
-                **({"maxOutputTokens": request.max_tokens} if request.max_tokens else {}),
+                "maxOutputTokens": request.max_tokens,
+                **({"responseMimeType": "application/json"} if request.json_output else {}),
             },
         }
         if system_instruction:
@@ -104,23 +126,20 @@ class GeminiProvider(BaseAIProvider):
 
         url = f"{self._api_base}/models/{model}:generateContent"
         headers = {"x-goog-api-key": api_key}
+        timeout = request.timeout_seconds or self._default_timeout
         start_time = time.perf_counter()
 
         try:
             if self._custom_client is not None:
                 resp = await self._custom_client.post(
-                    url, json=payload, headers=headers, timeout=self._default_timeout
+                    url, json=payload, headers=headers, timeout=timeout
                 )
             else:
-                async with httpx.AsyncClient(timeout=self._default_timeout) as client:
+                async with httpx.AsyncClient(timeout=timeout) as client:
                     resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
-                raise AIProviderError(
-                    message=resp.text[:300],
-                    provider=self.provider_name,
-                    status_code=resp.status_code,
-                )
+                raise provider_error_from_status(resp.status_code, resp.text, self.provider_name)
 
             data = resp.json()
         except httpx.HTTPError as exc:
@@ -145,24 +164,13 @@ class GeminiProvider(BaseAIProvider):
             text = "".join(p.get("text", "") for p in parts)
             finish_reason = str(candidates[0].get("finishReason", "STOP")).lower()
 
-        usage_meta = data.get("usageMetadata", {})
-        prompt_tokens = int(usage_meta.get("promptTokenCount", 0))
-        completion_tokens = int(usage_meta.get("candidatesTokenCount", 0))
-        total_tokens = int(usage_meta.get("totalTokenCount", prompt_tokens + completion_tokens))
-        cost_usd, _ = calculate_token_cost(model, prompt_tokens, completion_tokens)
-
         return LLMResponse(
             content=text,
             model=model,
             provider=self.provider_name,
             finish_reason=finish_reason,
             latency_ms=latency_ms,
-            usage=TokenUsage(
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
-                cost_usd=cost_usd,
-            ),
+            usage=_usage(model, data.get("usageMetadata", {})),
         )
 
     async def stream_chat(self, request: LLMRequest) -> AsyncIterator[LLMStreamChunk]:
@@ -173,7 +181,10 @@ class GeminiProvider(BaseAIProvider):
 
         payload: dict[str, Any] = {
             "contents": contents,
-            "generationConfig": {"temperature": request.temperature},
+            "generationConfig": {
+                "temperature": request.temperature,
+                "maxOutputTokens": request.max_tokens,
+            },
         }
         if system_instruction:
             payload["systemInstruction"] = system_instruction
@@ -187,16 +198,17 @@ class GeminiProvider(BaseAIProvider):
                 if self._custom_client is not None
                 else httpx.AsyncClient(timeout=self._default_timeout)
             )
+            usage: TokenUsage | None = None
             client = self._custom_client if self._custom_client is not None else client_cm
             assert client is not None
             try:
                 async with client.stream("POST", url, json=payload, headers=headers) as resp:
                     if resp.status_code != 200:
                         body = await resp.aread()
-                        raise AIProviderError(
-                            message=body.decode("utf-8", "ignore")[:300],
-                            provider=self.provider_name,
-                            status_code=resp.status_code,
+                        raise provider_error_from_status(
+                            resp.status_code,
+                            body.decode("utf-8", "ignore"),
+                            self.provider_name,
                         )
                     async for line in resp.aiter_lines():
                         if not line.startswith("data: "):
@@ -205,6 +217,9 @@ class GeminiProvider(BaseAIProvider):
                         if not raw_json:
                             continue
                         chunk_data = json.loads(raw_json)
+                        meta = chunk_data.get("usageMetadata") or {}
+                        if meta:
+                            usage = _usage(model, meta)
                         candidates = chunk_data.get("candidates", [])
                         if not candidates:
                             continue
@@ -212,6 +227,7 @@ class GeminiProvider(BaseAIProvider):
                         delta = "".join(p.get("text", "") for p in parts)
                         if delta:
                             yield LLMStreamChunk(delta=delta, model=model)
+                    yield LLMStreamChunk(delta="", model=model, finish_reason="stop", usage=usage)
             finally:
                 if client_cm is not None:
                     await client_cm.aclose()
@@ -246,11 +262,7 @@ class GeminiProvider(BaseAIProvider):
                     resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
-                raise AIProviderError(
-                    message=resp.text[:300],
-                    provider=self.provider_name,
-                    status_code=resp.status_code,
-                )
+                raise provider_error_from_status(resp.status_code, resp.text, self.provider_name)
             data = resp.json()
         except httpx.HTTPError as exc:
             raise map_provider_error(exc, self.provider_name) from exc

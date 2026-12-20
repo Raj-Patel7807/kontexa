@@ -1,12 +1,10 @@
-"""AI Gateway orchestrator coordinating provider adapters, usage accounting, and request limits."""
+"""Provider-independent entry point for model calls: routing, limits, retries and accounting."""
 
 import logging
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
-from typing import Any
+from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.ai.exceptions import (
@@ -24,30 +22,31 @@ from kontexa.ai.interfaces import (
     ProviderHealthStatus,
     TokenUsage,
 )
-from kontexa.ai.models import (
-    ModelCapability,
-    ModelSpec,
-    get_model_spec,
-    list_supported_models,
-)
+from kontexa.ai.models import ModelCapability, get_model_spec
 from kontexa.ai.providers.gemini import GeminiProvider
 from kontexa.ai.providers.mock import MockAIProvider
 from kontexa.ai.providers.openai import OpenAIProvider
 from kontexa.ai.retry import execute_with_retry
-from kontexa.ai.templates import PromptTemplate, default_registry
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
-from kontexa.database.models.ai import AIModel, AIProvider, AIUsage
+from kontexa.core.metrics import metrics_registry
+from kontexa.database.models.ai import AIUsage
 
 logger = logging.getLogger(__name__)
 
 
-class AIGateway:
-    """Central gateway managing AI provider adapters, model registries, and usage billing.
+@dataclass(frozen=True)
+class UsageContext:
+    """Where the tokens of a call are charged. The caller's transaction stores the row."""
 
-    Decouples callers from vendor specifics, enforces rate-limiting and prompt size limits,
-    executes retries with backoff, and guarantees database persistence of token consumption.
-    """
+    db: AsyncSession
+    workspace_id: uuid.UUID
+    user_id: uuid.UUID | None
+    purpose: str
+
+
+class AIGateway:
+    """Routes requests to the configured provider so callers never touch a vendor API."""
 
     def __init__(
         self,
@@ -55,245 +54,125 @@ class AIGateway:
         custom_providers: dict[str, BaseAIProvider] | None = None,
     ) -> None:
         self.settings = settings or default_settings
-        self._providers: dict[str, BaseAIProvider] = {}
-
-        if custom_providers:
-            self._providers.update(custom_providers)
-        else:
-            # Register standard default providers
-            self._providers["mock"] = MockAIProvider()
-            self._providers["openai"] = OpenAIProvider(
+        self._providers: dict[str, BaseAIProvider] = custom_providers or {
+            "mock": MockAIProvider(),
+            "openai": OpenAIProvider(
                 api_key=self.settings.openai_api_key,
                 api_base=self.settings.openai_api_base,
                 default_timeout=self.settings.ai_request_timeout_seconds,
-            )
-            self._providers["gemini"] = GeminiProvider(
+            ),
+            "gemini": GeminiProvider(
                 api_key=self.settings.gemini_api_key,
                 api_base=self.settings.gemini_api_base,
                 default_timeout=self.settings.ai_request_timeout_seconds,
-            )
-
-    def register_provider(self, name: str, provider: BaseAIProvider) -> None:
-        """Register or override an active AI provider adapter."""
-        self._providers[name] = provider
+            ),
+        }
 
     def get_provider(self, name: str | None = None) -> BaseAIProvider:
-        """Resolve an active provider adapter by name, falling back to application default."""
-        target_name = name or self.settings.ai_default_provider
-        provider = self._providers.get(target_name)
-        if not provider:
+        """Return a provider by name, or the configured default."""
+        target = name or self.settings.ai_default_provider
+        provider = self._providers.get(target)
+        if provider is None:
             raise AIProviderUnavailableError(
-                message=f"AI provider '{target_name}' is not configured or registered.",
-                provider=target_name,
+                message=f"AI provider '{target}' is not configured.", provider=target
             )
         return provider
 
-    def _resolve_model_and_provider(
-        self, requested_model: str | None, capability: ModelCapability
+    def _resolve(
+        self, model: str | None, capability: ModelCapability
     ) -> tuple[str, BaseAIProvider]:
-        """Resolve model name and corresponding provider adapter based on capability."""
-        # When default provider is mock (offline testing/CI), route to mock provider
-        if self.settings.ai_default_provider == "mock" and (
-            requested_model is None or requested_model.startswith("mock")
-        ):
-            target_model = requested_model or (
-                "mock-chat" if capability == ModelCapability.CHAT else "mock-embedding"
-            )
-            return target_model, self.get_provider("mock")
-
-        if requested_model:
-            try:
-                spec = get_model_spec(requested_model)
-                model_name = spec.model_name
-                provider = self.get_provider(spec.provider)
-                return model_name, provider
-            except ModelNotFoundError:
-                # If model not in static spec, use default configured provider
-                return requested_model, self.get_provider()
-
-        # Fallback to configured defaults
-        if capability == ModelCapability.CHAT:
-            model_name = self.settings.ai_default_chat_model
-        else:
-            model_name = self.settings.ai_default_embedding_model
-
+        """Pick the model and the provider that serves it."""
+        is_chat = capability == ModelCapability.CHAT
+        if self.settings.ai_default_provider == "mock":
+            return model or ("mock-chat" if is_chat else "mock-embedding"), self.get_provider()
+        name = model or (
+            self.settings.ai_default_chat_model
+            if is_chat
+            else self.settings.ai_default_embedding_model
+        )
         try:
-            spec = get_model_spec(model_name)
-            provider = self.get_provider(spec.provider)
+            return name, self.get_provider(get_model_spec(name).provider)
         except (ModelNotFoundError, AIProviderUnavailableError):
-            provider = self.get_provider()
+            # Models missing from the registry (OpenAI-compatible hosts) use the default provider.
+            return name, self.get_provider()
 
-        return model_name, provider
+    @property
+    def embedding_model(self) -> str:
+        """The embedding model in use; vectors of different models are not comparable."""
+        return self._resolve(None, ModelCapability.EMBEDDING)[0]
 
-    def _validate_request_limits(self, request: LLMRequest) -> None:
-        """Validate input character ceilings to prevent prompt injection payload flooding."""
-        total_chars = sum(len(m.content) for m in request.messages)
-        if request.system_prompt:
-            total_chars += len(request.system_prompt)
-
-        max_allowed = self.settings.ai_max_prompt_chars
-        if total_chars > max_allowed:
+    def _check_size(self, request: LLMRequest) -> None:
+        size = len(request.system_prompt or "") + sum(len(m.content) for m in request.messages)
+        if size > self.settings.ai_max_prompt_chars:
             raise AIInvalidRequestError(
                 message=(
-                    f"Prompt length of {total_chars} characters exceeds "
-                    f"maximum limit of {max_allowed}."
+                    f"The request needs {size} characters of context; the limit is "
+                    f"{self.settings.ai_max_prompt_chars}."
                 )
             )
 
-    async def record_usage(
-        self,
-        db: AsyncSession,
-        workspace_id: uuid.UUID,
-        user_id: uuid.UUID | None,
-        model_name: str,
-        provider_name: str,
-        usage: TokenUsage,
-    ) -> AIUsage | None:
-        """Record token consumption and calculated cost into the ai_usage database table."""
-        if usage.total_tokens <= 0:
-            return None
-
-        try:
-            # 1. Ensure AIProvider record exists
-            provider_stmt = select(AIProvider).where(AIProvider.name == provider_name)
-            provider_res = await db.execute(provider_stmt)
-            db_provider = provider_res.scalar_one_or_none()
-            if not db_provider:
-                db_provider = AIProvider(name=provider_name)
-                db.add(db_provider)
-                await db.flush()
-
-            # 2. Ensure AIModel record exists
-            model_stmt = select(AIModel).where(
-                AIModel.provider_id == db_provider.id,
-                AIModel.model_name == model_name,
+    def _record(
+        self, usage: UsageContext | None, provider: str, model: str, tokens: TokenUsage
+    ) -> None:
+        metrics_registry.inc("ai_requests_total", {"provider": provider, "model": model})
+        metrics_registry.inc("ai_tokens_total", {"model": model}, tokens.total_tokens)
+        if usage is None or tokens.total_tokens == 0:
+            return
+        usage.db.add(
+            AIUsage(
+                workspace_id=usage.workspace_id,
+                user_id=usage.user_id,
+                purpose=usage.purpose,
+                provider=provider,
+                model=model,
+                prompt_tokens=tokens.prompt_tokens,
+                completion_tokens=tokens.completion_tokens,
+                cost_usd=tokens.cost_usd,
             )
-            model_res = await db.execute(model_stmt)
-            db_model = model_res.scalar_one_or_none()
-            if not db_model:
-                db_model = AIModel(
-                    provider_id=db_provider.id,
-                    model_name=model_name,
-                    max_tokens=4096,
-                )
-                db.add(db_model)
-                await db.flush()
-
-            # 3. Insert immutable usage log
-            usage_record = AIUsage(
-                user_id=user_id,
-                model_id=db_model.id,
-                workspace_id=workspace_id,
-                tokens_used=usage.total_tokens,
-                cost_cents=usage.cost_cents,
-                timestamp=datetime.now(UTC),
-            )
-            db.add(usage_record)
-            await db.flush()
-            return usage_record
-        except Exception as exc:
-            # Log error but do not fail the user's conversation turn if usage logging hits an issue
-            logger.error("Failed to record AI token usage into database: %s", exc)
-            return None
-
-    async def generate_chat(
-        self,
-        request: LLMRequest,
-        workspace_id: uuid.UUID | None = None,
-        user_id: uuid.UUID | None = None,
-        db: AsyncSession | None = None,
-    ) -> LLMResponse:
-        """Execute a non-streaming chat completion with automatic retries and usage accounting."""
-        self._validate_request_limits(request)
-        model_name, provider = self._resolve_model_and_provider(request.model, ModelCapability.CHAT)
-
-        resolved_request = request.model_copy(update={"model": model_name})
-
-        response = await execute_with_retry(
-            operation=lambda: provider.complete(resolved_request),
-            max_retries=self.settings.ai_max_retries,
-            backoff_factor=self.settings.ai_retry_backoff_factor,
-            operation_name=f"complete:{model_name}",
         )
 
-        if db and workspace_id:
-            await self.record_usage(
-                db=db,
-                workspace_id=workspace_id,
-                user_id=user_id,
-                model_name=model_name,
-                provider_name=provider.provider_name,
-                usage=response.usage,
-            )
-
+    async def generate_chat(
+        self, request: LLMRequest, usage: UsageContext | None = None
+    ) -> LLMResponse:
+        """Run one completion, retrying transient provider failures."""
+        self._check_size(request)
+        model, provider = self._resolve(request.model, ModelCapability.CHAT)
+        resolved = request.model_copy(update={"model": model})
+        response = await execute_with_retry(
+            operation=lambda: provider.complete(resolved),
+            max_retries=self.settings.ai_max_retries,
+            backoff_factor=self.settings.ai_retry_backoff_factor,
+            operation_name=f"complete:{model}",
+        )
+        self._record(usage, provider.provider_name, model, response.usage)
         return response
 
     async def stream_chat(
-        self,
-        request: LLMRequest,
-        workspace_id: uuid.UUID | None = None,
-        user_id: uuid.UUID | None = None,
-        db: AsyncSession | None = None,
+        self, request: LLMRequest, usage: UsageContext | None = None
     ) -> AsyncIterator[LLMStreamChunk]:
-        """Stream token chunks from the resolved provider."""
-        self._validate_request_limits(request)
-        model_name, provider = self._resolve_model_and_provider(request.model, ModelCapability.CHAT)
-
-        resolved_request = request.model_copy(update={"model": model_name})
-
-        async for chunk in provider.stream_chat(resolved_request):
+        """Stream a completion. Not retried, because text may already have been shown."""
+        self._check_size(request)
+        model, provider = self._resolve(request.model, ModelCapability.CHAT)
+        async for chunk in provider.stream_chat(request.model_copy(update={"model": model})):
+            if chunk.usage is not None:
+                self._record(usage, provider.provider_name, model, chunk.usage)
             yield chunk
 
     async def generate_embeddings(
-        self,
-        request: EmbeddingRequest,
-        workspace_id: uuid.UUID | None = None,
-        user_id: uuid.UUID | None = None,
-        db: AsyncSession | None = None,
+        self, texts: list[str], usage: UsageContext | None = None
     ) -> EmbeddingResponse:
-        """Generate dense vector embeddings for input texts with retries and usage tracking."""
-        if not request.texts:
-            raise AIInvalidRequestError(message="Input texts list for embeddings cannot be empty.")
-
-        model_name, provider = self._resolve_model_and_provider(
-            request.model, ModelCapability.EMBEDDING
-        )
-
-        resolved_request = request.model_copy(update={"model": model_name})
-
+        """Embed texts in one provider call, retrying transient failures."""
+        model, provider = self._resolve(None, ModelCapability.EMBEDDING)
+        request = EmbeddingRequest(texts=texts, model=model)
         response = await execute_with_retry(
-            operation=lambda: provider.embed(resolved_request),
+            operation=lambda: provider.embed(request),
             max_retries=self.settings.ai_max_retries,
             backoff_factor=self.settings.ai_retry_backoff_factor,
-            operation_name=f"embed:{model_name}",
+            operation_name=f"embed:{model}",
         )
-
-        if db and workspace_id:
-            await self.record_usage(
-                db=db,
-                workspace_id=workspace_id,
-                user_id=user_id,
-                model_name=model_name,
-                provider_name=provider.provider_name,
-                usage=response.usage,
-            )
-
+        self._record(usage, provider.provider_name, model, response.usage)
         return response
 
-    async def check_health(self, provider_name: str | None = None) -> ProviderHealthStatus:
-        """Run operational health verification on target or default provider."""
-        provider = self.get_provider(provider_name)
-        return await provider.check_health()
-
-    def list_models(self) -> list[ModelSpec]:
-        """Return specifications of all registered models."""
-        return list_supported_models()
-
-    def get_prompt_template(self, name: str, version: str | None = None) -> PromptTemplate:
-        """Retrieve a versioned prompt template from the template registry."""
-        return default_registry.get(name, version)
-
-    def render_prompt(self, name: str, version: str | None = None, **kwargs: Any) -> str:
-        """Render a versioned prompt template with validated variable substitutions."""
-        template = self.get_prompt_template(name, version)
-        return template.render(**kwargs)
+    async def check_health(self) -> ProviderHealthStatus:
+        """Check that the default provider is reachable and accepts the credentials."""
+        return await self.get_provider().check_health()
