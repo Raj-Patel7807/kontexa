@@ -4,8 +4,8 @@ import fnmatch
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-# Maximum file size ceiling for indexing code/text files (1 MB)
-DEFAULT_MAX_FILE_BYTES: int = 1024 * 1024
+# Maximum file size ceiling for indexing code/text files (500 KB)
+DEFAULT_MAX_FILE_BYTES: int = 512_000
 
 # Files and directory patterns to ignore unconditionally
 DEFAULT_IGNORE_PATTERNS: list[str] = [
@@ -70,6 +70,14 @@ DEFAULT_IGNORE_PATTERNS: list[str] = [
     "yarn.lock",
     "pnpm-lock.yaml",
     "uv.lock",
+    "poetry.lock",
+    "Cargo.lock",
+    "go.sum",
+    "composer.lock",
+    "Gemfile.lock",
+    "*.min.js",
+    "*.min.css",
+    "*.map",
 ]
 
 # Supported programming languages and text format extensions
@@ -102,6 +110,22 @@ INDEXABLE_EXTENSIONS: set[str] = {
     ".sh",
     ".bash",
     ".sql",
+    ".mjs",
+    ".cjs",
+    ".mts",
+    ".cts",
+    ".cc",
+    ".cxx",
+    ".hh",
+    ".kts",
+    ".vue",
+    ".svelte",
+    ".css",
+    ".scss",
+    ".html",
+    ".graphql",
+    ".proto",
+    ".tf",
     # Configurations
     ".json",
     ".yaml",
@@ -157,15 +181,15 @@ def is_path_indexable(
                 should_index=False,
                 reason=f"Matched ignore pattern '{pattern}'.",
             )
-        # Directory prefix matching: e.g. "dist/*" matches "dist/bundle.js"
-        if pattern.endswith("/*") and normalized_path.startswith(pattern[:-2] + "/"):
+        # Directory patterns apply at any depth: "dist/*" also matches "web/dist/bundle.js".
+        if pattern.endswith("/*") and f"/{pattern[:-2]}/" in f"/{normalized_path}":
             return TreeEntryFilterResult(
                 should_index=False,
                 reason=f"Located in ignored directory '{pattern[:-2]}'.",
             )
 
     # 3. Check extension / exact filename (e.g. Dockerfile, Makefile)
-    if filename in {"dockerfile", "makefile", "readme"}:
+    if filename in {"dockerfile", "makefile", "readme", "gemfile", "rakefile", "go.mod"}:
         return TreeEntryFilterResult(should_index=True, reason="Recognized build/doc filename.")
 
     dot_idx = filename.rfind(".")
