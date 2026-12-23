@@ -197,7 +197,7 @@ Earlier versions never executed changes proposed by the agent, because there was
   processes.
 - **Alternatives**: A separate runs table, rejected because nothing reads run history; cancelling
   through Redis or the job row only, rejected because the interface reads the repository.
-- **Consequences**: A stop takes effect at the next checkpoint, normally within a second, but a
+- **Consequences**: A stop takes effect at the next checkpoint, normally within seconds, but a
   single slow provider call is not interrupted. Progress events are throttled to one per second.
 
 ## 24. Change detection by git blob id
