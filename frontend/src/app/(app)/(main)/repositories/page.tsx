@@ -2,23 +2,22 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Lock, Plus, RefreshCw } from "lucide-react";
-import { useRepositories, useSend } from "@/lib/queries";
+import { Lock, Play, Plus, RefreshCw, Square } from "lucide-react";
+import { describeIndex, isIndexActive } from "@/lib/indexing";
+import { useRepositories } from "@/lib/queries";
 import { useSession } from "@/lib/session";
 import type { Repository } from "@/lib/types";
 import { AddRepository } from "@/components/add-repository";
+import { IndexBar, useIndexActions } from "@/components/indexing";
 import { PageHeader } from "@/components/page-header";
 import { IndexStatus } from "@/components/repository-status";
 import { Button, IconButton } from "@/components/ui/button";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/ui/states";
 
 function Row({ repo }: { repo: Repository }) {
     const { can } = useSession();
-    const sync = useSend<void>(() => [`/repositories/${repo.id}/sync`, { method: "POST" }], {
-        invalidate: [["repositories"]],
-        success: "Sync started",
-    });
-    const busy = repo.index_status === "pending" || repo.index_status === "indexing";
+    const { sync, stop } = useIndexActions(repo);
+    const active = isIndexActive(repo.index_status);
     return (
         <li className="flex items-center gap-3 pr-3 hover:bg-sunken">
             <Link href={`/repositories/${repo.id}`} className="min-w-0 flex-1 px-4 py-4">
@@ -34,19 +33,41 @@ function Row({ repo }: { repo: Repository }) {
                     <span>Branch {repo.branch}</span>
                     {repo.language && <span>{repo.language}</span>}
                 </span>
-                {repo.index_error && (
+                {active && (
+                    <IndexBar
+                        fraction={describeIndex(repo.index_status, repo.index_progress).fraction}
+                        className="mt-2 max-w-xs"
+                    />
+                )}
+                {repo.index_status === "failed" && repo.index_error && (
                     <span className="mt-1.5 block text-[13px] text-bad">{repo.index_error}</span>
                 )}
             </Link>
-            {can("member") && (
-                <IconButton
-                    label={`Sync ${repo.full_name}`}
-                    disabled={busy || sync.isPending}
-                    onClick={() => sync.mutate()}
-                >
-                    <RefreshCw size={16} className={busy ? "animate-spin" : undefined} />
-                </IconButton>
-            )}
+            {can("member") &&
+                (active ? (
+                    <IconButton
+                        label={`Stop indexing ${repo.full_name}`}
+                        disabled={repo.index_status === "cancelling" || stop.isPending}
+                        onClick={() => stop.mutate()}
+                    >
+                        <Square size={13} className="fill-current" />
+                    </IconButton>
+                ) : (
+                    <IconButton
+                        label={`${repo.index_status === "cancelled" ? "Resume indexing" : "Sync"} ${repo.full_name}`}
+                        disabled={sync.isPending}
+                        onClick={() => sync.mutate(false)}
+                    >
+                        {repo.index_status === "cancelled" ? (
+                            <Play size={15} />
+                        ) : (
+                            <RefreshCw
+                                size={16}
+                                className={sync.isPending ? "animate-spin" : undefined}
+                            />
+                        )}
+                    </IconButton>
+                ))}
         </li>
     );
 }
@@ -70,7 +91,7 @@ export default function RepositoriesPage() {
             {repositories.error && !repositories.data ? (
                 <ErrorState error={repositories.error} onRetry={() => void repositories.refetch()} />
             ) : !repositories.data ? (
-                <Skeleton rows={6} />
+                <ListSkeleton rows={4} />
             ) : repositories.data.length === 0 ? (
                 <div className="rounded-lg border bg-surface">
                     <EmptyState title="No repositories yet" action={add}>

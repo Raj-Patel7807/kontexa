@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useGet, useSend } from "@/lib/queries";
 import { useSession } from "@/lib/session";
 import type { Memory } from "@/lib/types";
+import { IndexPanel, useIndexActions } from "@/components/indexing";
 import { useStudioRepository } from "@/components/studio/shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -114,6 +115,32 @@ function GeneralForm() {
                 <p className="text-[13px] text-muted">Only admins can change these settings.</p>
             )}
         </form>
+    );
+}
+
+function Index() {
+    const repo = useStudioRepository();
+    const { can } = useSession();
+    const { sync } = useIndexActions(repo);
+    const running = repo.index_status === "indexing" || repo.index_status === "cancelling";
+    return (
+        <section>
+            <h2 className="font-semibold">Index</h2>
+            <p className="mb-4 mt-1 text-muted">
+                The parsed copy of {repo.branch} that search, chat and analyses read.
+            </p>
+            <IndexPanel repository={repo} />
+            {can("member") && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button busy={sync.isPending} disabled={running} onClick={() => sync.mutate(true)}>
+                        Re-index from scratch
+                    </Button>
+                    <span className="text-[13px] text-muted">
+                        Parses every file and recomputes every embedding.
+                    </span>
+                </div>
+            )}
+        </section>
     );
 }
 
@@ -254,6 +281,7 @@ export function RepositorySettings() {
                     </h1>
                     <GeneralForm />
                 </div>
+                <Index />
                 <Memories />
                 {can("admin") && <Remove />}
             </div>

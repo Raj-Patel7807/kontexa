@@ -178,3 +178,12 @@
 .hljs-quote {
     color: var(--code-comment);
 }
+
+/* Without motion, an indeterminate bar is a dim, full track instead of a sweep. */
+@media (prefers-reduced-motion: reduce) {
+    .animate-sweep {
+        animation: none;
+        width: 100%;
+        opacity: 0.35;
+    }
+}

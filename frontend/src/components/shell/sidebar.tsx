@@ -133,7 +133,7 @@ function NavContent() {
                                 title={repo.full_name}
                                 className="flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] text-muted hover:bg-sunken hover:text-ink"
                             >
-                                <StatusDot status={repo.index_status} />
+                                <StatusDot status={repo.index_status} labelled />
                                 <span className="truncate">{repo.full_name.split("/")[1]}</span>
                             </Link>
                         ))}

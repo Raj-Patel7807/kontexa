@@ -30,6 +30,40 @@ export interface RepositorySettings {
     auto_review: boolean;
 }
 
+export type IndexState = "queued" | "indexing" | "cancelling" | "cancelled" | "ready" | "failed";
+export type IndexStage =
+    | "fetching"
+    | "scanning"
+    | "parsing"
+    | "storing"
+    | "building_graph"
+    | "embedding";
+
+/** What the current or last index run has done. A count is absent until it is known. */
+export interface IndexProgress {
+    stage?: IndexStage | null;
+    queued_at?: string | null;
+    started_at?: string | null;
+    stage_started_at?: string | null;
+    updated_at?: string | null;
+    finished_at?: string | null;
+    force?: boolean;
+    attempt?: number | null;
+    commit?: string | null;
+    files_total?: number | null;
+    files_changed?: number | null;
+    files_parsed?: number | null;
+    files_removed?: number | null;
+    files_skipped?: number | null;
+    chunks_total?: number | null;
+    chunks_embedded?: number | null;
+    embeddings_reused?: number | null;
+    waiting_until?: string | null;
+    retry_at?: string | null;
+    last_error?: string | null;
+    cancel_requested_at?: string | null;
+}
+
 export interface Repository {
     id: string;
     full_name: string;
@@ -38,7 +72,8 @@ export interface Repository {
     default_branch: string;
     branch: string;
     language: string | null;
-    index_status: "pending" | "indexing" | "ready" | "failed";
+    index_status: IndexState;
+    index_progress: IndexProgress;
     index_error: string | null;
     index_warning: string | null;
     indexed_commit: string | null;
@@ -417,6 +452,14 @@ export interface GitHubConnection {
     account: string | null;
     scopes: string[];
     connected_at: string | null;
+}
+
+export interface WorkerHealth {
+    status: "ok" | "delayed" | "no_workers";
+    workers: number;
+    queued: number;
+    running: number;
+    oldest_wait_seconds: number;
 }
 
 export interface AIStatus {

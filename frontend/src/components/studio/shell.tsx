@@ -3,17 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, GitBranch, RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, GitBranch, Search } from "lucide-react";
 import { cx } from "@/lib/format";
-import { useSend } from "@/lib/queries";
-import { useSession } from "@/lib/session";
+import { isIndexActive } from "@/lib/indexing";
 import { useTitle } from "@/lib/use-title";
 import type { Repository } from "@/lib/types";
+import { IndexActions, IndexPanel, IndexStrip } from "@/components/indexing";
 import { DemoBanner } from "@/components/shell/demo-banner";
 import { openPalette } from "@/components/shell/command-palette";
 import { ThemeButton } from "@/components/theme";
-import { Button, IconButton } from "@/components/ui/button";
-import { EmptyState, Notice, WorkingBar } from "@/components/ui/states";
+import { IconButton } from "@/components/ui/button";
+import { Notice } from "@/components/ui/states";
 import { STUDIO_TOOLS } from "./tools";
 
 const RepositoryContext = React.createContext<Repository | null>(null);
@@ -32,14 +32,9 @@ export function StudioShell({
     repository: Repository;
     children: React.ReactNode;
 }) {
-    const { can } = useSession();
     const pathname = usePathname();
     const base = `/repositories/${repo.id}`;
     const current = pathname.slice(base.length + 1).split("/")[0];
-    const sync = useSend<void>(() => [`/repositories/${repo.id}/sync`, { method: "POST" }], {
-        invalidate: [["repository", repo.id, "info"], ["repositories"]],
-    });
-    const busy = repo.index_status === "pending" || repo.index_status === "indexing";
     const [owner, name] = repo.full_name.split("/");
     const tool = STUDIO_TOOLS.find((t) => t.slug === current);
     useTitle(`${tool?.label ?? "Repository"}, ${repo.full_name}`);
@@ -73,17 +68,7 @@ export function StudioShell({
                         )}
                     </span>
                     <span className="ml-auto flex items-center gap-1">
-                        {can("member") && (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy || sync.isPending}
-                                onClick={() => sync.mutate()}
-                            >
-                                <RefreshCw size={14} className={busy ? "animate-spin" : undefined} />
-                                {busy ? "Indexing" : "Sync"}
-                            </Button>
-                        )}
+                        {usable && <IndexActions repository={repo} size="sm" quiet />}
                         <IconButton label="Find a file or symbol (Ctrl K)" onClick={openPalette}>
                             <Search size={16} />
                         </IconButton>
@@ -115,7 +100,7 @@ export function StudioShell({
                         ))}
                     </nav>
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                        {repo.indexed_at && repo.index_status === "failed" && (
+                        {usable && repo.indexed_at && repo.index_status === "failed" && (
                             <div className="border-b p-2">
                                 <Notice tone="bad">
                                     The last sync failed, so this shows the previous version.{" "}
@@ -123,28 +108,22 @@ export function StudioShell({
                                 </Notice>
                             </div>
                         )}
+                        {usable &&
+                            repo.indexed_at &&
+                            (isIndexActive(repo.index_status) ||
+                                repo.index_status === "cancelled") && (
+                                <IndexStrip repository={repo} />
+                            )}
                         {usable ? (
                             children
-                        ) : repo.index_status === "failed" ? (
-                            <EmptyState
-                                title="This repository could not be indexed"
-                                action={
-                                    can("member") && (
-                                        <Button
-                                            variant="primary"
-                                            busy={sync.isPending}
-                                            onClick={() => sync.mutate()}
-                                        >
-                                            Try again
-                                        </Button>
-                                    )
-                                }
-                            >
-                                {repo.index_error}
-                            </EmptyState>
                         ) : (
-                            <div className="mx-auto w-full max-w-sm px-6 pt-[18vh]">
-                                <WorkingBar label="Reading the repository: cloning, parsing the code and building the search index. This page updates by itself." />
+                            <div className="mx-auto w-full max-w-xl px-4 pt-[12vh] sm:px-6">
+                                <IndexPanel repository={repo} />
+                                <p className="mt-3 text-center text-[13px] text-faint">
+                                    Files, search and chat open when the first index is ready.
+                                    {isIndexActive(repo.index_status) &&
+                                        " This page updates by itself."}
+                                </p>
                             </div>
                         )}
                     </div>

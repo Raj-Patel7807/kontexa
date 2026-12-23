@@ -9,7 +9,8 @@ import {
     type QueryKey,
 } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/toast";
-import { api, API_BASE, errorMessage, type RequestOptions } from "./api";
+import { api, API_BASE, errorMessage, toApiError, type RequestOptions } from "./api";
+import { applyIndexEvent, isIndexActive, isProgressEvent } from "./indexing";
 import { useSession } from "./session";
 import type {
     AIStatus,
@@ -26,6 +27,7 @@ import type {
     SymbolHit,
     Task,
     TaskDetail,
+    WorkerHealth,
     WorkspaceEvent,
 } from "./types";
 
@@ -90,8 +92,7 @@ export function useSend<Variables = void, Result = unknown>(
     });
 }
 
-const isIndexing = (repo: Repository) =>
-    repo.index_status === "pending" || repo.index_status === "indexing";
+const isIndexing = (repo: Repository) => isIndexActive(repo.index_status);
 
 export const useRepositories = () =>
     useGet<Repository[]>(["repositories"], "/repositories", { poll: (r) => r.some(isIndexing) });
@@ -173,11 +174,38 @@ export function useAIStatus() {
     });
 }
 
+/** Whether any worker process is claiming jobs. Checked while a repository waits in the queue. */
+export function useWorkerHealth(enabled: boolean) {
+    return useQuery({
+        queryKey: ["worker-health"],
+        queryFn: async ({ signal }) => {
+            const res = await fetch(`${API_BASE}/worker/health`, { signal });
+            if (!res.ok) throw await toApiError(res, "Worker status is unavailable");
+            return (await res.json()) as WorkerHealth;
+        },
+        enabled,
+        refetchInterval: enabled ? 15_000 : false,
+    });
+}
+
+/** Write a progress event into every cached copy of its repository. */
+function patchRepository(client: QueryClient, workspace: string, event: WorkspaceEvent) {
+    const id = event.repository_id;
+    if (!id) return;
+    client.setQueryData<Repository>([workspace, "repository", id, "info"], (repo) =>
+        repo ? applyIndexEvent(repo, event) : repo,
+    );
+    client.setQueryData<Repository[]>([workspace, "repositories"], (list) =>
+        list?.map((repo) => (repo.id === id ? applyIndexEvent(repo, event) : repo)),
+    );
+}
+
 /** Refresh exactly the data an event is about. */
 function applyEvent(client: QueryClient, workspace: string, event: WorkspaceEvent) {
     const refresh = (...key: QueryKey) =>
         void client.invalidateQueries({ queryKey: [workspace, ...key] });
     if (event.type.startsWith("repository.")) {
+        if (isProgressEvent(event)) return patchRepository(client, workspace, event);
         refresh("repositories");
         // Code is only re-read when an index run has finished.
         if (event.type === "repository.indexed") refresh("repository", event.repository_id);
@@ -188,7 +216,7 @@ function applyEvent(client: QueryClient, workspace: string, event: WorkspaceEven
     } else {
         refresh("analyses", event.repository_id);
     }
-    if (event.type !== "task.progress" && event.type !== "repository.indexing") refresh("overview");
+    if (event.type !== "task.progress") refresh("overview");
 }
 
 /** Keep cached data current while the app is open. The browser reconnects by itself. */
