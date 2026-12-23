@@ -266,3 +266,17 @@ async def test_database_outage_returns_503_without_details(error_app) -> None:
     assert data["code"] == "SERVICE_UNAVAILABLE"
     assert data["request_id"] == "req-db"
     assert "10.0.0.5" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_server_errors_keep_cors_headers(error_app) -> None:
+    """A crash must reach the browser as a 500, not be hidden behind a CORS failure."""
+    origin = error_app.state.settings.cors_origins[0]
+    async with AsyncClient(
+        transport=ASGITransport(app=error_app, raise_app_exceptions=False), base_url="http://test"
+    ) as client:
+        for path, code in (("/test-errors/unhandled", 500), ("/test-errors/database-down", 503)):
+            response = await client.get(path, headers={"origin": origin})
+            assert response.status_code == code
+            assert response.headers["access-control-allow-origin"] == origin
+            assert response.headers["x-request-id"]

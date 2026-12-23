@@ -15,6 +15,7 @@ from sqlalchemy.exc import InterfaceError as SAInterfaceError
 from sqlalchemy.exc import OperationalError as SAOperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from kontexa.core.logging import request_id_ctx
 
@@ -226,6 +227,37 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         ).model_dump(exclude_none=True),
         headers={"x-request-id": request_id},
     )
+
+
+class UnhandledErrorMiddleware:
+    """Answer uncaught errors inside the middleware stack.
+
+    Starlette handles them in its outermost layer, outside CORS, so a browser on another origin
+    saw a CORS failure instead of the 500 or 503. An error after the response has started (a
+    stream) cannot be answered and is re-raised.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracked(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked)
+        except Exception as exc:
+            if started:
+                raise
+            response = await unhandled_exception_handler(Request(scope, receive), exc)
+            await response(scope, receive, send)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

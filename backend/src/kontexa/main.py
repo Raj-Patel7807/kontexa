@@ -22,7 +22,7 @@ from kontexa.api.tasks import router as tasks_router
 from kontexa.api.workspaces import router as workspaces_router
 from kontexa.core.config import Settings
 from kontexa.core.config import settings as default_settings
-from kontexa.core.exceptions import register_exception_handlers
+from kontexa.core.exceptions import UnhandledErrorMiddleware, register_exception_handlers
 from kontexa.core.logging import RequestIdMiddleware, configure_logging
 from kontexa.core.security_middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from kontexa.database.redis import close_redis_connection
@@ -114,6 +114,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.state.settings = app_settings
     app.state.ai_gateway = AIGateway(settings=app_settings)
 
+    # Innermost, so error responses still pass through request ids, headers and CORS
+    app.add_middleware(UnhandledErrorMiddleware)
     # Register Request ID and transaction logging middleware
     app.add_middleware(RequestIdMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, app_env=app_settings.app_env)
