@@ -111,7 +111,9 @@ the worker needs the shared secrets too.
 | `FORWARDED_ALLOW_IPS` | API | yes | Proxy addresses uvicorn trusts for `X-Forwarded-For`. Without it every user shares one rate-limit bucket. Use the platform's proxy range, never `*` on a publicly reachable port. Not yet verified on Render. |
 | `AI_MAX_PROMPT_CHARS` | API, Worker | no | Default 240000. Lower values make analyses and plans fail. |
 | `INDEX_MAX_FILES`, `INDEX_MAX_FILE_BYTES` | Worker | no | Defaults 5000 and 512000. |
+| `INDEX_EMBED_CONCURRENCY` | Worker | no | Embedding requests in flight per index run (default 4, 1 to 16). Lower it if the provider rate limits often. |
 | `WORKER_CONCURRENCY`, `WORKER_JOB_TIMEOUT_SECONDS` | Worker | no | Jobs per process (2) and their time limit (1800). |
+| `WORKER_EMBEDDED` | API | no | `true` runs a worker inside the API process. Only for deployments without the worker service; never set it next to a running `kontexa-worker` on a small plan. |
 | `SANDBOX_MODE`, `SANDBOX_TIMEOUT_SECONDS`, `SANDBOX_MEMORY`, `SANDBOX_CPUS`, `SANDBOX_RUNTIME` | Worker | no | See [Test execution](#test-execution). |
 | `LOG_LEVEL` | API, Worker | no | Default `INFO`. |
 | `SESSION_MAX_AGE_SECONDS` | API | no | Default 30 days. |
@@ -139,7 +141,7 @@ With `APP_ENV=production` the settings model stops the process before it serves 
 | `GET /live` | The process answers. No dependency checks. |
 | `GET /ready` | PostgreSQL and Redis both answer within `HEALTH_CHECK_TIMEOUT_SECONDS` (2 s); 503 otherwise. Render's health check. |
 | `GET /health` | Same check as `/ready`, with per-dependency status and latency in the body. |
-| `GET /worker/health` | Number of due and running jobs and how long the oldest has waited. `delayed` means jobs wait too long: no worker runs, or too few. |
+| `GET /worker/health` | Live workers, due and running jobs, and how long the oldest has waited. `no_workers`: no worker process has checked in for a minute, so nothing is processed. `delayed`: jobs wait too long, add workers. |
 
 During a Redis outage the API still serves requests (rate limits fall back to in-process
 counters), but `/ready` returns 503 and Render treats the instance as unhealthy.
@@ -164,11 +166,16 @@ Workers claim rows of `jobs` under a 60-second lease. Run more instances, or rai
 | `queued` | Waiting, until `run_after` at the earliest |
 | `running` | Claimed by `locked_by`. If the lease expires, another worker takes over. |
 | `succeeded` | Finished |
+| `cancelled` | Stopped on request, for example **Stop** on an index run |
 | `failed` | Failed permanently or three times. `error` holds the reason, which the interface also shows. |
 
 On SIGTERM a worker stops claiming jobs; a job that cannot finish in time is picked up again after
-its lease expires. Every failed item can be started again in the interface: **Sync** on the
-repository, a new run of the analysis, **Retry** on the task.
+its lease expires. Every failed item can be started again in the interface: **Retry** or
+**Resume** on the repository, a new run of the analysis, **Retry** on the task.
+
+If repositories stay "Waiting to start", check `/worker/health`. `no_workers` means the
+`kontexa-worker` service is not running (suspended, crashed or never created): start it, or set
+`WORKER_EMBEDDED=true` on the API.
 
 ```sql
 SELECT kind, status, count(*), min(created_at) AS oldest FROM jobs GROUP BY 1, 2 ORDER BY 1, 2;
@@ -179,7 +186,7 @@ WHERE status = 'failed' ORDER BY finished_at DESC LIMIT 20;
 
 ## Database
 
-- **Migrations**: Alembic, one linear chain, head `20261220_0007`. Render runs
+- **Migrations**: Alembic, one linear chain, head `20261223_0008`. Render runs
   `alembic upgrade head` before each API deploy; a failed migration aborts the deploy.
 - **Fresh install**: `alembic upgrade head` on an empty database with `pgvector` available.
 - **Pooling**: each process opens up to `DATABASE_POOL_SIZE + DATABASE_MAX_OVERFLOW` connections
@@ -251,8 +258,10 @@ version.
 3. **Chat or answers failing**: look in the API logs for `AIProviderError`, usually an invalid or
    over-quota `GEMINI_API_KEY` or a retired model id.
 4. **Sign-in fails or loops**: see [Sign-in fails](#sign-in-fails).
-5. **Everyone is rate limited at once**: `FORWARDED_ALLOW_IPS` is missing or wrong.
-6. **Leaked secret**: rotate it at the provider and on Render, then redeploy. Rotating
+5. **Repositories never finish indexing**: `/worker/health` shows whether a worker runs. The
+   repository's index panel shows the stage, counts and any provider wait or error.
+6. **Everyone is rate limited at once**: `FORWARDED_ALLOW_IPS` is missing or wrong.
+7. **Leaked secret**: rotate it at the provider and on Render, then redeploy. Rotating
    `CONNECTOR_ENCRYPTION_KEY` disconnects GitHub in every workspace. Review `audit_logs` for the period.
 
 ## Sign-in fails

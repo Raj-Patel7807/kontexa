@@ -161,7 +161,7 @@ database from a laptop.
 | Signed in but every request returns 401 | The session cookie is not sent. Open the frontend and API on the same host name (`localhost` for both, not `127.0.0.1` for one). |
 | The frontend calls the wrong API | `NEXT_PUBLIC_API_URL` is fixed at build time. Rebuild after changing it. |
 | `tsc` errors mention `.next/types` | Stale build output after removing a page. Delete `frontend/.next` and rerun. |
-| Indexing, an analysis or a task stays queued | The worker is not running. Start it and check `/worker/health` and its log. |
+| Indexing, an analysis or a task stays queued | The worker is not running; the index panel then says so. Start it, or set `WORKER_EMBEDDED=true` for the API, and check `/worker/health` and the log. |
 | "No AI provider is configured" | `AI_DEFAULT_PROVIDER` is `mock`. Set a provider and its key on the API and the worker. |
 | Tests of a task are "not run" | `SANDBOX_MODE` is `disabled`, or no test command was detected. Set one in the repository settings. |
 | "Docker is not available to the worker" | The worker has no `docker` command or may not use the socket. Use the sandbox overlay and check `DOCKER_GID`. |

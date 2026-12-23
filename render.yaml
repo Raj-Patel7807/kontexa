@@ -44,6 +44,7 @@ services:
             value: gemini
           - key: GEMINI_API_KEY
             sync: false
+          # Without the kontexa-worker service below, set WORKER_EMBEDDED=true here or no job runs.
 
     - type: worker
       name: kontexa-worker

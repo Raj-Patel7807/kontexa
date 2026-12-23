@@ -36,7 +36,7 @@ in front of every write.
 
 | Area | What it does |
 | :--- | :--- |
-| **Repositories** | Connect public repositories by name, or private ones through GitHub OAuth. Incremental sync on demand or on push webhooks. Browse files, symbols, callers and callees, branches, commits, pull requests and issues. |
+| **Repositories** | Connect public repositories by name, or private ones through GitHub OAuth. Incremental sync on demand or on push webhooks, with live progress and stop and resume. Browse files, symbols, callers and callees, branches, commits, pull requests and issues. |
 | **Code search** | Hybrid search: vector similarity, PostgreSQL full-text, exact symbol and path matches, and call-graph neighbours. |
 | **Chat** | Ask about the whole repository or one file. Streamed answers with citations; a citation that does not match the index is marked unverified. |
 | **Explain** | Explanation of a file or symbol with its key parts and dependencies. |
@@ -96,14 +96,19 @@ Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), the reasons in
 ### Indexing
 
 1. The worker fetches the branch's latest commit into a temporary checkout, without history.
-2. Files are filtered (ignored folders, binaries, generated and oversized files) and compared with
-   the index by content hash, so only changed files are processed.
+2. Files are listed with their git blob ids and filtered (ignored folders, binaries, generated and
+   oversized files). Only files whose blob id differs from the index are read and processed.
 3. Tree-sitter extracts symbols, calls, imports and base classes. Code is split along symbol
    boundaries, other text in overlapping windows.
 4. References are resolved to edges between symbols and files, and the changes replace the old
    index in one transaction. The code is now searchable by keyword.
-5. New chunks are embedded in batches. If the provider fails, the repository stays usable with a
-   warning, and the next sync continues where this one stopped.
+5. New chunks are embedded in provider-sized batches, a few requests at a time. Rate limits are
+   waited out; if the provider keeps failing, the repository stays usable with a warning, and the
+   next sync continues where this one stopped.
+
+Each run reports its stage and real counts (files parsed, sections embedded), which the interface
+shows live and keeps across reloads. A run can be stopped at any point and resumed later: the
+previous index stays in place until the new one is saved, and finished embeddings are kept.
 
 Python, JavaScript, TypeScript, Go, Rust, Java, C, C++, C#, Ruby and PHP are parsed
 structurally. Other text files are searchable as text.

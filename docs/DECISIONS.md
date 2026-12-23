@@ -186,3 +186,34 @@ Earlier versions never executed changes proposed by the agent, because there was
 - **Reason**: The move is instant and reversible, and nobody's data disappears during a deploy.
 - **Consequences**: An operator drops the schema when the data is no longer needed. GitHub has to be
   connected again, because the stored tokens belonged to a different consent.
+
+## 23. Index runs are tracked on the repository row
+
+- **Decision**: The state and progress of the current index run live in `repositories.index_status`
+  and `repositories.index_progress`. A stop request is a status change that the worker reads back at
+  each checkpoint.
+- **Reason**: Progress has to survive reloads and reconnects and be cheap to read in lists. A
+  repository has at most one run that matters, and checking a status needs no signalling between
+  processes.
+- **Alternatives**: A separate runs table, rejected because nothing reads run history; cancelling
+  through Redis or the job row only, rejected because the interface reads the repository.
+- **Consequences**: A stop takes effect at the next checkpoint, normally within a second, but a
+  single slow provider call is not interrupted. Progress events are throttled to one per second.
+
+## 24. Change detection by git blob id
+
+- **Decision**: The indexer lists files with `git ls-files --stage` and stores the blob id as the
+  file's content hash.
+- **Reason**: Git already knows which files changed, so a sync reads only those files instead of
+  hashing the whole checkout.
+- **Consequences**: The first sync after upgrading re-parses every file once, because the stored
+  hashes were computed differently. Embeddings are reused, as they are keyed by chunk content.
+
+## 25. Optional worker inside the API process
+
+- **Decision**: `WORKER_EMBEDDED=true` starts the job worker in the API's lifespan.
+- **Reason**: Some hosting plans have no background workers, and without a worker every job waits
+  forever. Workers report a heartbeat so this situation is visible in `/worker/health` and in the
+  interface.
+- **Consequences**: Jobs compete with requests for the same CPU and memory, and a deploy restarts
+  both. A separate worker service remains the recommended setup.

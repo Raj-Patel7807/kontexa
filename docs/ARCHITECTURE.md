@@ -72,7 +72,7 @@ reads them. See [DEPLOYMENT.md](DEPLOYMENT.md#upgrading-from-the-earlier-product
 | Role | May |
 | :--- | :--- |
 | viewer | Read everything in the workspace |
-| member | Connect and sync repositories, chat, run analyses, create tasks, ask for a new plan |
+| member | Connect, sync and stop indexing of repositories, chat, run analyses, create tasks, ask for a new plan |
 | admin | Approve plans, publish patches and reviews, manage repository settings, GitHub and members |
 | owner | Everything, including deleting the workspace |
 
@@ -98,6 +98,9 @@ sequenceDiagram
 ```
 
 - Job kinds: `index`, `analysis`, `investigate`, `task.plan`, `task.execute`, `task.publish`.
+- Each worker process upserts a row in `worker_heartbeats` every 15 seconds, so `/worker/health`
+  can tell "no worker running" apart from "workers busy". `WORKER_EMBEDDED=true` runs one worker
+  inside the API process for deployments without a separate worker service.
 - If a worker dies, its lease expires and another worker takes the job. Handlers can be repeated.
 - Jobs with the same deduplication key are queued once and never run in parallel, so ten pushes in a
   row cause one or two syncs of a repository.
@@ -112,15 +115,58 @@ refreshes the affected queries when an event arrives; `Last-Event-ID` closes gap
 `repositories/indexer.py` brings the index up to date with the head of the selected branch:
 
 1. Fetch the latest commit without history into a temporary directory.
-2. Collect indexable text files, up to the configured limits.
-3. Compare content hashes with `repository_files`; parse and chunk only new and changed files.
+2. List files with `git ls-files --stage`, filtered and up to the configured limits. The git blob id
+   is the content hash, so unchanged files are never read.
+3. Compare blob ids with `repository_files`; parse and chunk only new and changed files.
 4. `codeintel/parser.py` walks the Tree-sitter syntax tree and returns symbols with signature,
    documentation and line range, plus raw references: calls, imports and base classes.
 5. `codeintel/graph.py` resolves references to targets. Same-file and imported definitions win over
    others with the same name; names with too many candidates are left unresolved.
 6. Files, symbols, edges and chunks are committed together.
-7. Chunks without a vector are embedded and committed batch by batch. A provider failure leaves a
-   warning on the repository and does not fail the sync.
+7. Chunks without a vector are embedded in batches sized for the provider (at most 120,000
+   characters each), `INDEX_EMBED_CONCURRENCY` requests at a time, and committed batch by batch.
+   A rate limit is waited out (`Retry-After`, or 5 to 60 seconds) at concurrency one, up to six
+   times. After that, or on any other provider error, the run finishes with a warning and the
+   next sync continues with the remaining chunks.
+
+### Index lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: connect, sync, push
+    queued --> indexing: worker claims the job
+    indexing --> ready
+    indexing --> queued: attempt failed, retry_at set
+    indexing --> failed: last attempt failed
+    queued --> cancelled: stop
+    indexing --> cancelling: stop
+    cancelling --> cancelled: worker reaches a checkpoint
+    ready --> queued
+    failed --> queued: retry
+    cancelled --> queued: resume
+```
+
+`repositories.index_status` holds the state; `repositories.index_progress` (JSONB, defined in
+`schemas/repositories.py` as `IndexProgress`) holds the current or last run: `stage` (`fetching`,
+`scanning`, `parsing`, `storing`, `building_graph`, `embedding`), timestamps, and counts that are
+absent until known (`files_total`, `files_changed`, `files_parsed`, `chunks_total`,
+`chunks_embedded`, `embeddings_reused`), plus `waiting_until` during a rate limit and `retry_at`
+and `last_error` between attempts. The interface shows a fraction only when both counts exist.
+
+`repositories/progress.py` writes checkpoints in their own short transactions and emits at most one
+`repository.progress` event per second, carrying the progress record so the browser patches its
+cache without refetching. Every checkpoint reads the status back; when it is `cancelling` the run
+stops there.
+
+- **Stop** (`POST /repositories/{id}/cancel`): a waiting job is cancelled at once and the repository
+  becomes `cancelled`. A running one becomes `cancelling` until the worker reaches its next
+  checkpoint; the job then ends as `cancelled`, not failed.
+- Files, symbols, edges and chunks are replaced in one transaction, so a stop or failure before it
+  leaves the previous index untouched. Vectors are committed per batch, so they survive a stop.
+- **Resume** and **Retry** are a normal sync: unchanged files are skipped and only chunks without a
+  vector are embedded. `?force=true` re-parses every file and recomputes every embedding.
+- A stopped or failed repository is only indexed again by a new sync; an older job that is still
+  queued does not restart it.
 
 ## Retrieval
 
@@ -231,6 +277,7 @@ frontend/src/
 
 - Log lines carry the request id that is also returned as `x-request-id`. Tokens, keys and
   passwords are redacted.
-- `/worker/health` reports due and running jobs and how long the oldest one has waited.
+- `/worker/health` reports live workers, due and running jobs and how long the oldest one has
+  waited; `no_workers` means no worker process has checked in for a minute.
 - `/metrics` exposes Prometheus counters of the API process.
 - `audit_logs` records approvals, publishing and changes to connections and repositories.
