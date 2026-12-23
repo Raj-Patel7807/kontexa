@@ -11,7 +11,7 @@ import type { AvailableRepository, Repository } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/field";
-import { Notice, Skeleton } from "@/components/ui/states";
+import { ListSkeleton, Notice } from "@/components/ui/states";
 
 /** "https://github.com/owner/name.git" and "owner/name" both become "owner/name". */
 export function repositoryName(value: string): string {
@@ -40,7 +40,7 @@ function Available({
         { query: { page }, staleTime: 60_000 },
     );
     if (available.error) return <Notice tone="bad">{errorMessage(available.error)}</Notice>;
-    if (!available.data) return <Skeleton rows={5} />;
+    if (!available.data) return <ListSkeleton rows={5} className="rounded-md bg-transparent" />;
     const shown = available.data.filter((r) =>
         r.full_name.toLowerCase().includes(filter.toLowerCase()),
     );

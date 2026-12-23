@@ -5,7 +5,7 @@ import { useTasks } from "@/lib/queries";
 import { useSession } from "@/lib/session";
 import type { Task } from "@/lib/types";
 import { ButtonLink } from "@/components/ui/button";
-import { EmptyState, ErrorState, Skeleton, Tabs } from "@/components/ui/states";
+import { EmptyState, ErrorState, ListSkeleton, Tabs } from "@/components/ui/states";
 import { NEEDS_YOU, TaskRow } from "./status";
 
 type Filter = "all" | "waiting" | "active" | "finished";
@@ -30,7 +30,7 @@ export function TaskList({ repositoryId }: { repositoryId?: string }) {
     if (tasks.error && !tasks.data) {
         return <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} />;
     }
-    if (!tasks.data) return <Skeleton rows={6} />;
+    if (!tasks.data) return <ListSkeleton rows={5} />;
     if (tasks.data.length === 0) {
         return (
             <div className="rounded-lg border bg-surface">

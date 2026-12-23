@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { IndexStatus } from "@/components/repository-status";
 import { NEEDS_YOU, TaskRow } from "@/components/tasks/status";
 import { ButtonLink } from "@/components/ui/button";
-import { ErrorState, Skeleton } from "@/components/ui/states";
+import { ErrorState, ListSkeleton, Skeleton } from "@/components/ui/states";
 
 const SEVERITIES: { key: Severity; bar: string }[] = [
     { key: "critical", bar: "bg-bad" },
@@ -105,7 +105,14 @@ export default function DashboardPage() {
 
     const failed = [overview, repositories, tasks].find((q) => q.error && !q.data);
     if (failed) return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />;
-    if (!overview.data || !repositories.data || !tasks.data) return <Skeleton rows={8} />;
+    if (!overview.data || !repositories.data || !tasks.data) {
+        return (
+            <div className="space-y-10">
+                <Skeleton rows={2} className="max-w-lg" />
+                <ListSkeleton rows={4} />
+            </div>
+        );
+    }
 
     const waiting = tasks.data.filter((t) => NEEDS_YOU.includes(t.status));
     const running = tasks.data.filter((t) =>

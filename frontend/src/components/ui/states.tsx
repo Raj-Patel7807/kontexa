@@ -19,6 +19,30 @@ export function Skeleton({ rows = 4, className }: { rows?: number; className?: s
     );
 }
 
+/** Placeholder for a bordered list: a title line and a detail line per row. */
+export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
+    return (
+        <div
+            role="status"
+            aria-label="Loading"
+            className={cx("divide-y overflow-hidden rounded-lg border bg-surface", className)}
+        >
+            {Array.from({ length: rows }, (_, i) => (
+                <div key={i} className="space-y-2.5 px-4 py-4">
+                    <div
+                        className="h-3.5 animate-shimmer rounded-sm bg-sunken"
+                        style={{ width: `${[38, 52, 30, 45][i % 4]}%` }}
+                    />
+                    <div
+                        className="h-3 animate-shimmer rounded-sm bg-sunken"
+                        style={{ width: `${[64, 48, 70, 56][i % 4]}%` }}
+                    />
+                </div>
+            ))}
+        </div>
+    );
+}
+
 /** A moving bar for work whose length is unknown. */
 export function WorkingBar({ label }: { label: string }) {
     return (
