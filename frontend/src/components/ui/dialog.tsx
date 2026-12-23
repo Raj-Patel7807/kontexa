@@ -33,7 +33,7 @@ export function Dialog({
             onClose={onClose}
             onClick={(event) => event.target === ref.current && onClose()}
             className={cx(
-                "m-auto max-h-[85dvh] w-[calc(100vw-2rem)] rounded-lg border border-line-strong bg-surface p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/45 open:animate-appear",
+                "m-auto max-h-[85dvh] w-[calc(100vw-2rem)] rounded-lg border border-line-strong bg-raised p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/45 open:animate-appear",
                 wide ? "max-w-2xl" : "max-w-md",
             )}
         >

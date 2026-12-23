@@ -205,7 +205,7 @@ export function CommandPalette() {
             aria-label="Go to"
             onClose={() => setOpen(false)}
             onClick={(event) => event.target === ref.current && setOpen(false)}
-            className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line-strong bg-surface p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/45 open:animate-appear"
+            className="mx-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line-strong bg-raised p-0 text-ink shadow-2xl shadow-black/25 backdrop:bg-black/45 open:animate-appear"
         >
             {open && <PaletteBody close={() => setOpen(false)} />}
         </dialog>

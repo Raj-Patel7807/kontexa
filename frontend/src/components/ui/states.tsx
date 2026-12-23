@@ -11,7 +11,7 @@ export function Skeleton({ rows = 4, className }: { rows?: number; className?: s
             {Array.from({ length: rows }, (_, i) => (
                 <div
                     key={i}
-                    className="h-4 animate-pulse rounded-sm bg-sunken"
+                    className="h-4 animate-shimmer rounded-sm bg-sunken"
                     style={{ width: `${[92, 70, 84, 58][i % 4]}%` }}
                 />
             ))}

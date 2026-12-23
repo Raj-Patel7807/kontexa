@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { BRAND } from "@/lib/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
     return {
@@ -7,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
         description: "Repository intelligence and agent tasks you approve.",
         start_url: "/dashboard",
         display: "standalone",
-        background_color: "#0e1012",
-        theme_color: "#0e1012",
+        background_color: BRAND.canvas,
+        theme_color: BRAND.canvas,
         icons: [{ src: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
     };
 }

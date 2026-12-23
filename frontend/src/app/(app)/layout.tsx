@@ -2,7 +2,7 @@
 
 import { SessionProvider } from "@/lib/session";
 import { useWorkspaceEvents } from "@/lib/queries";
-import { LogoMark } from "@/components/logo";
+import { BrandLoader } from "@/components/logo";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { CreateWorkspace } from "@/components/settings/create-workspace";
 import { ErrorState } from "@/components/ui/states";
@@ -12,13 +12,7 @@ function Live() {
     return <CommandPalette />;
 }
 
-const loading = (
-    <div className="flex h-full items-center justify-center" role="status" aria-label="Loading">
-        <span className="animate-pulse">
-            <LogoMark size={36} />
-        </span>
-    </div>
-);
+const loading = <BrandLoader />;
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (

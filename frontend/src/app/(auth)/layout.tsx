@@ -29,7 +29,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                             <span className="text-muted">Can a webhook run twice?</span>
                             <span className="mt-1 block">
                                 No. A delivery is published only the first time its id is stored.
-                                <span className="ml-1.5 rounded-sm border-l-2 border-accent bg-accent-soft px-1.5 font-mono text-[12px] text-accent">
+                                <span className="ml-1.5 whitespace-nowrap rounded-sm border-l-2 border-accent bg-accent-soft px-1.5 font-mono text-[12px] text-accent">
                                     webhooks.py:44–46
                                 </span>
                             </span>

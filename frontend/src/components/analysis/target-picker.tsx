@@ -71,7 +71,7 @@ export function CodeTargetPicker({
                             <ul
                                 id={listId}
                                 role="listbox"
-                                className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-line-strong bg-surface py-1 shadow-lg shadow-black/10"
+                                className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-line-strong bg-raised py-1 shadow-lg shadow-black/10"
                             >
                                 {matches.map((f, i) => (
                                     <li

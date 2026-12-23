@@ -7,6 +7,7 @@
 :root {
     --canvas: #f5f6f7;
     --surface: #ffffff;
+    --raised: #ffffff;
     --sunken: #eceef0;
     --line: #dfe2e5;
     --line-strong: #c3c8cd;
@@ -30,33 +31,36 @@
 }
 
 :root[data-theme="dark"] {
-    --canvas: #0e1012;
-    --surface: #15181b;
-    --sunken: #1e2226;
-    --line: #2a2f34;
-    --line-strong: #444b52;
-    --ink: #eceef0;
-    --muted: #a3abb3;
-    --faint: #868e97;
-    --accent: #84b0ff;
-    --accent-soft: #1b2c4a;
+    /* Charcoal, not black: each layer is a step lighter, so elevation reads without shadows. */
+    --canvas: #101215;
+    --surface: #16191d;
+    --raised: #1c2025;
+    --sunken: #1f2328;
+    --line: #262b31;
+    --line-strong: #3a4148;
+    --ink: #e6e9ed;
+    --muted: #a1a9b3;
+    --faint: #7f8892;
+    --accent: #86aefc;
+    --accent-soft: #1a2843;
     --ok: #6fce94;
-    --ok-soft: #163324;
+    --ok-soft: #14301f;
     --warn: #e7b558;
-    --warn-soft: #38290e;
+    --warn-soft: #352710;
     --bad: #ff9389;
-    --bad-soft: #421d1a;
-    --code-keyword: #dda0d2;
+    --bad-soft: #3d1c1a;
+    --code-keyword: #d8a2cf;
     --code-string: #8fd0a5;
     --code-number: #eeb083;
     --code-title: #9dbfff;
-    --code-comment: #868e97;
+    --code-comment: #7f8892;
     color-scheme: dark;
 }
 
 @theme inline {
     --color-canvas: var(--canvas);
     --color-surface: var(--surface);
+    --color-raised: var(--raised);
     --color-sunken: var(--sunken);
     --color-line: var(--line);
     --color-line-strong: var(--line-strong);
@@ -78,11 +82,17 @@
     --radius-lg: 8px;
     --animate-appear: appear 140ms ease-out;
     --animate-sweep: sweep 1.4s ease-in-out infinite;
+    --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 
     @keyframes appear {
         from {
             opacity: 0;
             transform: translateY(4px);
+        }
+    }
+    @keyframes shimmer {
+        50% {
+            opacity: 0.55;
         }
     }
     @keyframes sweep {
@@ -124,6 +134,18 @@
             animation-iteration-count: 1 !important;
             transition-duration: 0.01ms !important;
         }
+    }
+}
+
+/* The loader: only the hub of the mark breathes. */
+.brand-loading .brand-hub {
+    transform-origin: 16px 16px;
+    animation: hub 1.6s ease-in-out infinite;
+}
+@keyframes hub {
+    50% {
+        opacity: 0.45;
+        transform: scale(0.78);
     }
 }
 

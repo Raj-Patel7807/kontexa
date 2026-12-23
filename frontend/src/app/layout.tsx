@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { BRAND } from "@/lib/brand";
+import { DEFAULT_THEME, themeScript } from "@/lib/theme";
 import "./globals.css";
 
 const sans = IBM_Plex_Sans({
@@ -23,20 +25,13 @@ export const metadata: Metadata = {
     applicationName: "Kontexa",
 };
 
-export const viewport: Viewport = {
-    themeColor: [
-        { media: "(prefers-color-scheme: light)", color: "#f5f6f7" },
-        { media: "(prefers-color-scheme: dark)", color: "#0e1012" },
-    ],
-};
-
-// Runs before the first paint, so the page never flashes in the wrong theme.
-const themeScript = `try{var t=localStorage.getItem("kontexa:theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}`;
+export const viewport: Viewport = { themeColor: BRAND.canvas, colorScheme: "dark light" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
         <html
             lang="en"
+            data-theme={DEFAULT_THEME}
             className={`${sans.variable} ${mono.variable} h-full antialiased`}
             suppressHydrationWarning
         >

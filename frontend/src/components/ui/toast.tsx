@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     <div
                         key={toast.id}
                         className={cx(
-                            "pointer-events-auto flex animate-appear items-start gap-3 rounded-md border border-l-4 bg-surface py-2.5 pl-3 pr-2 text-sm shadow-lg shadow-black/10",
+                            "pointer-events-auto flex animate-appear items-start gap-3 rounded-md border border-l-4 bg-raised py-2.5 pl-3 pr-2 text-sm shadow-lg shadow-black/10",
                             toast.tone === "bad" ? "border-l-bad" : "border-l-ink",
                         )}
                     >
