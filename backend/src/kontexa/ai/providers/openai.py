@@ -48,6 +48,8 @@ class OpenAIProvider(BaseAIProvider):
     Authentication secrets remain exclusively on the server and are never serialized or logged.
     """
 
+    max_embedding_batch = 256
+
     def __init__(
         self,
         api_key: str | None,

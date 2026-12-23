@@ -193,6 +193,9 @@ class Settings(BaseSettings):
     index_max_file_bytes: int = Field(
         default=512_000, gt=0, description="Larger files are not indexed"
     )
+    index_embed_concurrency: int = Field(
+        default=4, ge=1, le=16, description="Embedding requests one index run sends at a time"
+    )
 
     # Worker
     worker_concurrency: int = Field(
@@ -200,6 +203,10 @@ class Settings(BaseSettings):
     )
     worker_job_timeout_seconds: int = Field(
         default=1800, gt=0, description="Hard limit for a single background job"
+    )
+    worker_embedded: bool = Field(
+        default=False,
+        description="Run the worker inside the API process, for deployments without a worker",
     )
 
     # Sandbox for repository tests. Repository code never runs outside a container.

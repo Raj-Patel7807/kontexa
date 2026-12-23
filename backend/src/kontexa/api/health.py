@@ -1,7 +1,7 @@
 """Health, liveness, and readiness API endpoints for application status verification."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response, status
@@ -12,13 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kontexa.core.config import settings
 from kontexa.core.health import ComponentHealth, check_component
 from kontexa.core.metrics import metrics_registry
-from kontexa.database.models import Job
+from kontexa.database.models import Job, WorkerHeartbeat
 from kontexa.database.redis import check_redis_connection
 from kontexa.database.session import check_database_connection, get_db
 
 router = APIRouter(tags=["Health"])
 
 WORKER_DELAY_SECONDS = 120
+# Workers announce themselves every 15 seconds.
+WORKER_PRESENCE_SECONDS = 60
 
 
 class LivenessResponse(BaseModel):
@@ -150,7 +152,8 @@ def _to_response(component: ComponentHealth) -> DependencyHealthResponse:
 class WorkerHealth(BaseModel):
     """State of the job queue. A growing wait means that no worker is processing jobs."""
 
-    status: Literal["ok", "delayed"]
+    status: Literal["ok", "delayed", "no_workers"]
+    workers: int = Field(description="Worker processes seen in the last minute")
     queued: int
     running: int
     oldest_wait_seconds: int
@@ -171,8 +174,14 @@ async def worker_health_check(db: Annotated[AsyncSession, Depends(get_db)]) -> W
         )
     ).one()
     wait = int((now - oldest).total_seconds()) if oldest else 0
+    seen = WorkerHeartbeat.seen_at > now - timedelta(seconds=WORKER_PRESENCE_SECONDS)
+    workers = (await db.execute(select(func.count()).where(seen))).scalar_one()
+    state: Literal["ok", "delayed", "no_workers"] = (
+        "no_workers" if workers == 0 else "delayed" if wait > WORKER_DELAY_SECONDS else "ok"
+    )
     return WorkerHealth(
-        status="delayed" if wait > WORKER_DELAY_SECONDS else "ok",
+        status=state,
+        workers=workers,
         queued=queued,
         running=running,
         oldest_wait_seconds=wait,

@@ -29,6 +29,36 @@ class RepositoryUpdate(BaseModel):
     settings: RepositorySettings | None = None
 
 
+class IndexProgress(BaseModel):
+    """What the current or last index run has done. A count is absent until it is known."""
+
+    stage: (
+        Literal["fetching", "scanning", "parsing", "storing", "building_graph", "embedding"] | None
+    ) = None
+    queued_at: datetime | None = None
+    started_at: datetime | None = None
+    stage_started_at: datetime | None = None
+    updated_at: datetime | None = None
+    finished_at: datetime | None = None
+    force: bool = False
+    attempt: int | None = None
+    commit: str | None = None
+    files_total: int | None = Field(default=None, description="Indexable files at the commit")
+    files_changed: int | None = Field(default=None, description="New or changed files to parse")
+    files_parsed: int | None = None
+    files_removed: int | None = None
+    files_skipped: int | None = Field(default=None, description="Over the file limit")
+    chunks_total: int | None = None
+    chunks_embedded: int | None = None
+    embeddings_reused: int | None = None
+    waiting_until: datetime | None = Field(
+        default=None, description="The AI provider is rate limiting; embedding resumes then"
+    )
+    retry_at: datetime | None = Field(default=None, description="When a failed attempt reruns")
+    last_error: str | None = None
+    cancel_requested_at: datetime | None = None
+
+
 class RepositoryOut(_FromModel):
     id: uuid.UUID
     full_name: str
@@ -37,7 +67,8 @@ class RepositoryOut(_FromModel):
     default_branch: str
     branch: str
     language: str | None
-    index_status: Literal["pending", "indexing", "ready", "failed"]
+    index_status: Literal["queued", "indexing", "cancelling", "cancelled", "ready", "failed"]
+    index_progress: IndexProgress
     index_error: str | None
     index_warning: str | None
     indexed_commit: str | None

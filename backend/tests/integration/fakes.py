@@ -7,7 +7,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -243,6 +243,10 @@ class ScriptedProvider(BaseAIProvider):
         self.answer = "The total is split by [calc/ops.py:4-6]. See [missing.py:1-2]."
         self.embedded: list[str] = []
         self.embedding_error: Exception | None = None
+        # Errors raised by the next embedding calls, one per call, before any succeeds.
+        self.embedding_failures: list[Exception] = []
+        # Awaited before each embedding call, to act while a run is in progress.
+        self.before_embed: Callable[[], Awaitable[None]] | None = None
         self.error: Exception | None = None
 
     @property
@@ -277,8 +281,12 @@ class ScriptedProvider(BaseAIProvider):
         yield LLMStreamChunk(delta="", model="m", finish_reason="stop", usage=USAGE)
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
+        if self.before_embed:
+            await self.before_embed()
         if self.embedding_error:
             raise self.embedding_error
+        if self.embedding_failures:
+            raise self.embedding_failures.pop(0)
         self.embedded.extend(request.texts)
         return EmbeddingResponse(
             embeddings=[_embed(text) for text in request.texts],

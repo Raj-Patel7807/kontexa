@@ -5,6 +5,8 @@ and authentication secrets are never leaked to end users or API clients.
 """
 
 import logging
+import re
+from collections.abc import Mapping
 
 from fastapi import status
 
@@ -164,7 +166,14 @@ def map_provider_error(exc: Exception, provider: str) -> AIProviderError:
     if status_code == 401 or status_code == 403:
         return AIAuthenticationError(message=f"Provider auth error: {exc_str}", provider=provider)
     elif status_code == 429:
-        return AIRateLimitError(message=f"Provider rate limit: {exc_str}", provider=provider)
+        response = getattr(exc, "response", None)
+        return AIRateLimitError(
+            message=f"Provider rate limit: {exc_str}",
+            provider=provider,
+            retry_after_seconds=retry_after(
+                getattr(response, "text", ""), getattr(response, "headers", None)
+            ),
+        )
     elif status_code in (400, 422):
         return AIInvalidRequestError(
             message="The AI provider rejected the request format or context window limit.",
@@ -197,13 +206,32 @@ def map_provider_error(exc: Exception, provider: str) -> AIProviderError:
     )
 
 
-def provider_error_from_status(status_code: int, body: str, provider: str) -> AIProviderError:
+_RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
+
+
+def retry_after(body: str, headers: Mapping[str, str] | None = None) -> float | None:
+    """Seconds a provider asked to wait: the Retry-After header or Gemini's retryDelay."""
+    header = (headers or {}).get("retry-after")
+    if header:
+        try:
+            return max(0.0, float(header))
+        except ValueError:
+            pass  # an HTTP date; the caller's backoff applies
+    match = _RETRY_DELAY.search(body or "")
+    return float(match.group(1)) if match else None
+
+
+def provider_error_from_status(
+    status_code: int, body: str, provider: str, headers: Mapping[str, str] | None = None
+) -> AIProviderError:
     """Map a provider's HTTP error so that rate limits and outages are retried."""
     detail = f"HTTP {status_code}: {body[:300]}"
     if status_code in (401, 403):
         return AIAuthenticationError(message=detail, provider=provider)
     if status_code == 429:
-        return AIRateLimitError(message=detail, provider=provider)
+        return AIRateLimitError(
+            message=detail, provider=provider, retry_after_seconds=retry_after(body, headers)
+        )
     if status_code >= 500:
         return AIProviderUnavailableError(message=detail, provider=provider)
     error = AIInvalidRequestError(message=detail, provider=provider)

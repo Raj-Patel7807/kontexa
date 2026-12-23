@@ -2,15 +2,16 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kontexa.core.config import Settings
 from kontexa.core.events import record_event
 from kontexa.core.exceptions import ConflictError, ResourceNotFoundError, ValidationError
-from kontexa.database.models import AuditLog, Repository
+from kontexa.database.models import AuditLog, Job, Repository
 from kontexa.github.connection import GitHubConnectionService
-from kontexa.worker.queue import enqueue
+from kontexa.repositories.progress import ACTIVE, now_iso, queued_progress
+from kontexa.worker.queue import cancel_queued, enqueue, has_live_job
 
 
 class RepositoryService:
@@ -56,7 +57,8 @@ class RepositoryService:
             private=bool(data["private"]),
             default_branch=data["default_branch"],
             branch=branch or data["default_branch"],
-            index_status="pending",
+            index_status="queued",
+            index_progress=queued_progress(force=False),
             settings={},
         )
         self.db.add(repo)
@@ -66,23 +68,87 @@ class RepositoryService:
         return repo
 
     async def sync(self, repo: Repository, *, force: bool = False) -> None:
-        """Queue an index run. Repeated requests share one waiting job."""
-        if repo.index_status != "indexing":
-            repo.index_status = "pending"
-        await enqueue(
+        """Queue an index run: a first index, a sync, a retry, a resume or (force) a full rebuild.
+
+        Repeated requests share one waiting job. A run that is under way finishes first; the
+        queued job then brings the index up to date. Unchanged files and existing vectors are
+        reused unless `force` is set.
+        """
+        status = await self._lock(repo)
+        if status == "cancelling":
+            raise ConflictError(
+                "Indexing is stopping. Start it again once it has stopped.", code="INDEX_STOPPING"
+            )
+        key = _index_key(repo)
+        queued = await enqueue(
             self.db,
             workspace_id=repo.workspace_id,
             kind="index",
             payload={"repository_id": str(repo.id), "force": force},
-            dedupe_key=f"index:{repo.id}",
+            dedupe_key=key,
         )
+        if not queued and force:  # upgrade the waiting job to a full rebuild
+            await self.db.execute(
+                update(Job)
+                .where(Job.dedupe_key == key, Job.status == "queued")
+                .values(payload={"repository_id": str(repo.id), "force": True})
+            )
+        if status != "indexing":
+            repo.index_status = "queued"
+            repo.index_error = None
+            repo.index_progress = queued_progress(force=force)
         record_event(
             self.db,
             workspace_id=repo.workspace_id,
             repository_id=repo.id,
             type="repository.queued",
-            message=f"Sync of {repo.branch} requested",
+            message=f"{'Full re-index' if force else 'Sync'} of {repo.branch} requested",
+            data={"progress": repo.index_progress},
         )
+
+    async def cancel(self, repo: Repository, user_id: uuid.UUID) -> None:
+        """Stop indexing. A waiting run is withdrawn; a running one stops at its next step.
+
+        The worker checks for the request between files and between embedding batches. Changes
+        it had not committed are discarded, so the previous index stays intact; vectors already
+        stored are kept and reused when indexing resumes.
+        """
+        status = await self._lock(repo)
+        if status == "cancelling":
+            return
+        if status not in ACTIVE:
+            raise ConflictError("Indexing is not running.", code="INDEX_NOT_RUNNING")
+        key = _index_key(repo)
+        await cancel_queued(self.db, key)
+        running = await has_live_job(self.db, key)
+        # Without a live worker nobody would acknowledge the request, so it applies at once.
+        repo.index_status = "cancelling" if running else "cancelled"
+        progress = {**repo.index_progress, "cancel_requested_at": now_iso()}
+        if not running:
+            progress["finished_at"] = progress["cancel_requested_at"]
+        repo.index_progress = progress
+        self._audit(repo, user_id, "repository.index_stopped")
+        record_event(
+            self.db,
+            workspace_id=repo.workspace_id,
+            repository_id=repo.id,
+            type=f"repository.{repo.index_status}",
+            message="Stopping indexing" if running else "Indexing stopped",
+            data={"progress": progress},
+        )
+
+    async def _lock(self, repo: Repository) -> str:
+        """Lock the row against concurrent state changes and return the current status.
+
+        Only the columns the worker writes are read back, so unsaved changes to `repo` stay.
+        """
+        stmt = (
+            select(Repository.index_status, Repository.index_progress)
+            .where(Repository.id == repo.id)
+            .with_for_update()
+        )
+        repo.index_status, repo.index_progress = (await self.db.execute(stmt)).one()
+        return repo.index_status
 
     async def switch_branch(self, repo: Repository, branch: str) -> None:
         """Index another branch and use it as the base for tasks."""
@@ -108,3 +174,7 @@ class RepositoryService:
                 changes={"full_name": repo.full_name},
             )
         )
+
+
+def _index_key(repo: Repository) -> str:
+    return f"index:{repo.id}"

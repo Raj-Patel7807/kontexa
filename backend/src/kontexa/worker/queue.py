@@ -101,21 +101,51 @@ async def finish(
     *,
     error: str | None = None,
     retry: bool = False,
-) -> None:
-    """Record the outcome: success, a delayed retry, or a final failure."""
+    cancelled: bool = False,
+) -> datetime | None:
+    """Record the outcome: success, cancellation, a delayed retry or a final failure.
+
+    Returns when a retry will run, or None if the job ended.
+    """
     now = datetime.now(UTC)
     values: dict[str, Any] = {"locked_by": None, "lease_expires_at": None, "error": error}
     if retry and job.dedupe_key:
         newer = select(Job.id).where(Job.dedupe_key == job.dedupe_key, Job.status == "queued")
         retry = (await db.execute(newer)).first() is None  # the waiting job does the same work
-    if error is None:
+    run_after = None
+    if cancelled:
+        values |= {"status": "cancelled", "finished_at": now}
+    elif error is None:
         values |= {"status": "succeeded", "finished_at": now}
     elif retry:
         delay = min(300.0, 5.0 * 2**job.attempts) * random.uniform(0.5, 1.0)  # noqa: S311
-        values |= {"status": "queued", "run_after": now + timedelta(seconds=delay)}
+        run_after = now + timedelta(seconds=delay)
+        values |= {"status": "queued", "run_after": run_after}
     else:
         values |= {"status": "failed", "finished_at": now}
     await db.execute(
         update(Job).where(Job.id == job.id, Job.locked_by == worker_id).values(**values)
     )
     await db.commit()
+    return run_after
+
+
+async def cancel_queued(db: AsyncSession, dedupe_key: str) -> int:
+    """Withdraw waiting jobs with this key in the caller's transaction."""
+    stmt = (
+        update(Job)
+        .where(Job.dedupe_key == dedupe_key, Job.status == "queued")
+        .values(status="cancelled", finished_at=datetime.now(UTC))
+        .returning(Job.id)
+    )
+    return len((await db.execute(stmt)).all())
+
+
+async def has_live_job(db: AsyncSession, dedupe_key: str) -> bool:
+    """Whether a worker is running a job with this key and still renewing its lease."""
+    stmt = select(Job.id).where(
+        Job.dedupe_key == dedupe_key,
+        Job.status == "running",
+        Job.lease_expires_at > datetime.now(UTC),
+    )
+    return (await db.execute(stmt)).first() is not None

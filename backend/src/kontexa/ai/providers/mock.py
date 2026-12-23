@@ -37,6 +37,8 @@ def _word_vector(text: str, dimensions: int) -> list[float]:
 class MockAIProvider(BaseAIProvider):
     """In-memory mock AI provider designed for zero-credential testing and local CI."""
 
+    max_embedding_batch = 256
+
     def __init__(self) -> None:
         self._canned_response: str | None = None
         self._canned_stream_chunks: list[str] | None = None

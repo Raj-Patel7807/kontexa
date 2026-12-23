@@ -52,8 +52,8 @@ class Repository(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     branch: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[str | None] = mapped_column(String(50))
 
-    # pending | indexing | ready | failed
-    index_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    # See repositories/progress.py for the states and what moves a repository between them.
+    index_status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
     index_error: Mapped[str | None] = mapped_column(Text)
     index_warning: Mapped[str | None] = mapped_column(Text)
     indexed_commit: Mapped[str | None] = mapped_column(String(64))
@@ -61,6 +61,10 @@ class Repository(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # Incremented by every completed index run; part of retrieval cache keys.
     index_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     embedding_model: Mapped[str | None] = mapped_column(String(100))
+    # Counters of the current or last index run, written by the worker as it goes.
+    index_progress: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     file_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     symbol_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

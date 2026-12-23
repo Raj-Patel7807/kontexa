@@ -141,6 +141,9 @@ class ProviderHealthStatus(BaseModel):
 class BaseAIProvider(ABC):
     """Abstract interface for vendor-specific AI adapter implementations."""
 
+    # Most texts the provider accepts in one embedding request.
+    max_embedding_batch: int = 64
+
     @property
     @abstractmethod
     def provider_name(self) -> str:

@@ -106,8 +106,18 @@ async def remove_repository(ctx: RepositoryAdmin) -> None:
 
 @router.post("/{repository_id}/sync", response_model=RepositoryOut, dependencies=[Csrf])
 async def sync_repository(ctx: RepositoryMember, force: bool = False) -> Repository:
-    """Index the latest commit. `force` rebuilds every file."""
+    """Index the latest commit, reusing unchanged work; also resumes or retries a run.
+
+    `force` rebuilds every file and vector from scratch.
+    """
     await RepositoryService(ctx.db, ctx.settings).sync(ctx.repository, force=force)
+    return ctx.repository
+
+
+@router.post("/{repository_id}/cancel", response_model=RepositoryOut, dependencies=[Csrf])
+async def cancel_indexing(ctx: RepositoryMember) -> Repository:
+    """Stop indexing. The status becomes `cancelling` until the worker has stopped."""
+    await RepositoryService(ctx.db, ctx.settings).cancel(ctx.repository, ctx.user.id)
     return ctx.repository
 
 

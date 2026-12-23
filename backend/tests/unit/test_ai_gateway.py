@@ -361,3 +361,31 @@ def test_map_provider_error_sanitization() -> None:
     mapped_503 = map_provider_error(http_err_503, provider="openai")
     assert isinstance(mapped_503, AIProviderUnavailableError)
     assert mapped_503.retryable is True
+
+
+def test_rate_limit_delays_are_read_from_headers_and_gemini_bodies() -> None:
+    from kontexa.ai.exceptions import AIRateLimitError, provider_error_from_status, retry_after
+
+    assert retry_after("", {"retry-after": "7"}) == 7.0
+    assert retry_after('{"details":[{"retryDelay": "37s"}]}') == 37.0
+    assert retry_after("busy", {"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}) is None
+    error = provider_error_from_status(429, '{"retryDelay":"2.5s"}', "gemini")
+    assert isinstance(error, AIRateLimitError) and error.retry_after_seconds == 2.5
+
+
+def test_embedding_requests_are_limited_by_count_and_size() -> None:
+    import uuid
+
+    from kontexa.repositories.indexer import EMBED_BATCH_CHARS, _batches, _rate_limit_delay
+
+    rows = [(uuid.uuid4(), "x" * 10) for _ in range(5)]
+    assert [len(b.ids) for b in _batches(rows, 2)] == [2, 2, 1]
+    large = [(uuid.uuid4(), "y" * (EMBED_BATCH_CHARS // 2 + 1)) for _ in range(3)]
+    assert [len(b.ids) for b in _batches(large, 100)] == [1, 1, 1]
+
+    from kontexa.ai.exceptions import AIRateLimitError
+
+    hinted = AIRateLimitError("x", provider="p", retry_after_seconds=12)
+    assert _rate_limit_delay([hinted], 1) == 12
+    assert _rate_limit_delay([AIRateLimitError("x", provider="p")], 2) == 10
+    assert _rate_limit_delay([AIRateLimitError("x", provider="p")], 9) == 60

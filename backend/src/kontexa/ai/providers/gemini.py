@@ -61,6 +61,8 @@ def _usage(model: str, meta: dict[str, Any]) -> TokenUsage:
 class GeminiProvider(BaseAIProvider):
     """Production provider adapter communicating with Google Gemini REST endpoints."""
 
+    max_embedding_batch = 100  # batchEmbedContents limit
+
     def __init__(
         self,
         api_key: str | None,
@@ -139,7 +141,9 @@ class GeminiProvider(BaseAIProvider):
                     resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
-                raise provider_error_from_status(resp.status_code, resp.text, self.provider_name)
+                raise provider_error_from_status(
+                    resp.status_code, resp.text, self.provider_name, resp.headers
+                )
 
             data = resp.json()
         except httpx.HTTPError as exc:
@@ -262,7 +266,9 @@ class GeminiProvider(BaseAIProvider):
                     resp = await client.post(url, json=payload, headers=headers)
 
             if resp.status_code != 200:
-                raise provider_error_from_status(resp.status_code, resp.text, self.provider_name)
+                raise provider_error_from_status(
+                    resp.status_code, resp.text, self.provider_name, resp.headers
+                )
             data = resp.json()
         except httpx.HTTPError as exc:
             raise map_provider_error(exc, self.provider_name) from exc

@@ -101,6 +101,11 @@ class AIGateway:
         """The embedding model in use; vectors of different models are not comparable."""
         return self._resolve(None, ModelCapability.EMBEDDING)[0]
 
+    @property
+    def embedding_batch_size(self) -> int:
+        """Most texts the embedding provider accepts in one request."""
+        return self._resolve(None, ModelCapability.EMBEDDING)[1].max_embedding_batch
+
     def _check_size(self, request: LLMRequest) -> None:
         size = len(request.system_prompt or "") + sum(len(m.content) for m in request.messages)
         if size > self.settings.ai_max_prompt_chars:

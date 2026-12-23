@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -12,7 +13,12 @@ from kontexa.core.config import Settings
 from kontexa.core.events import record_event
 from kontexa.database.models import AnalysisFinding, AnalysisRun, Job, Repository
 from kontexa.repositories.indexer import RepositoryIndexer
+from kontexa.repositories.progress import IndexCancelledError, now_iso
 from kontexa.tasks.service import TaskCancelledError, TaskRunner, fail_task
+
+
+class JobCancelledError(Exception):
+    """The work was stopped on request; the job ends as cancelled, not failed."""
 
 
 @dataclass
@@ -30,7 +36,14 @@ class JobContext:
 
 async def _index(ctx: JobContext) -> None:
     indexer = RepositoryIndexer(ctx.sessions, ctx.settings, ctx.gateway)
-    await indexer.run(ctx.id("repository_id"), force=bool(ctx.job.payload.get("force")))
+    try:
+        await indexer.run(
+            ctx.id("repository_id"),
+            force=bool(ctx.job.payload.get("force")),
+            attempt=ctx.job.attempts,
+        )
+    except IndexCancelledError as exc:
+        raise JobCancelledError from exc
 
 
 async def _analysis(ctx: JobContext) -> None:
@@ -67,13 +80,38 @@ HANDLERS: dict[str, Callable[[JobContext], Awaitable[None]]] = {
 }
 
 
+async def mark_retrying(db: AsyncSession, job: Job, error: str, run_after: datetime) -> None:
+    """Show that a failed attempt will be repeated, instead of pretending work goes on."""
+    if job.kind != "index":
+        return
+    repo = await db.get(Repository, uuid.UUID(job.payload["repository_id"]))
+    if repo is None or repo.index_status != "indexing":
+        return
+    repo.index_status = "queued"
+    repo.index_progress = {
+        **repo.index_progress,
+        "stage": None,
+        "retry_at": run_after.isoformat(),
+        "last_error": error,
+    }
+    record_event(
+        db,
+        workspace_id=repo.workspace_id,
+        repository_id=repo.id,
+        type="repository.queued",
+        message=f"Attempt {job.attempts} failed; retrying",
+        data={"progress": repo.index_progress},
+    )
+
+
 async def mark_failed(db: AsyncSession, job: Job, error: str) -> None:
     """Show a job's final failure on the object it worked on."""
     payload = job.payload
     if job.kind == "index":
         repo = await db.get(Repository, uuid.UUID(payload["repository_id"]))
-        if repo is not None:
+        if repo is not None and repo.index_status not in ("cancelling", "cancelled"):
             repo.index_status, repo.index_error = "failed", error
+            repo.index_progress = {**repo.index_progress, "finished_at": now_iso()}
             record_event(
                 db,
                 workspace_id=repo.workspace_id,

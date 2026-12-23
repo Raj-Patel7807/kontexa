@@ -1,8 +1,10 @@
 """Main FastAPI application entrypoint and app factory for Kontexa Backend API."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +28,31 @@ from kontexa.core.security_middleware import RateLimitMiddleware, SecurityHeader
 from kontexa.database.redis import close_redis_connection
 from kontexa.database.session import close_database_engine
 
+if TYPE_CHECKING:
+    from kontexa.worker.main import Worker
+
 logger = logging.getLogger(__name__)
+
+
+EMBEDDED_WORKER_SHUTDOWN_SECONDS = 20
+
+
+def _start_embedded_worker(app: FastAPI) -> tuple["Worker", asyncio.Task[None]]:
+    """Process jobs inside the API, for deployments that cannot run a separate worker."""
+    from kontexa.worker.main import Worker  # noqa: PLC0415  # only needed in this mode
+
+    worker = Worker(settings=app.state.settings, gateway=app.state.ai_gateway)
+    logger.info("Running the background worker inside the API process.")
+    return worker, asyncio.create_task(worker.run())
+
+
+async def _stop_embedded_worker(worker: "Worker", task: asyncio.Task[None]) -> None:
+    """Let running jobs finish briefly; an unfinished job is resumed after its lease expires."""
+    worker.stop()
+    try:
+        await asyncio.wait_for(task, EMBEDDED_WORKER_SHUTDOWN_SECONDS)
+    except TimeoutError:
+        logger.warning("Background jobs were still running at shutdown; they will be resumed.")
 
 
 @asynccontextmanager
@@ -41,9 +67,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app_settings.app_env,
         app_settings.debug,
     )
+    embedded = _start_embedded_worker(app) if app_settings.worker_embedded else None
     yield
 
     logger.info("Executing graceful shutdown for %s...", app_settings.app_name)
+    if embedded is not None:
+        await _stop_embedded_worker(*embedded)
 
     # Clean up Redis connection pool
     try:

@@ -5,7 +5,7 @@ from kontexa.database.models.analysis import AnalysisFinding, AnalysisRun
 from kontexa.database.models.audit import AuditLog
 from kontexa.database.models.conversations import Conversation, Message, ProjectMemory
 from kontexa.database.models.github import GitHubConnection, WebhookDelivery
-from kontexa.database.models.jobs import Event, Job
+from kontexa.database.models.jobs import Event, Job, WorkerHeartbeat
 from kontexa.database.models.repositories import (
     CodeChunk,
     CodeEdge,
@@ -30,6 +30,7 @@ __all__ = [
     "Event",
     "GitHubConnection",
     "Job",
+    "WorkerHeartbeat",
     "Message",
     "ProjectMemory",
     "Repository",
